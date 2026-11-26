@@ -189,7 +189,7 @@ body{background:linear-gradient(135deg,rgba(222,227,230,.92),rgba(238,241,243,.8
                             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pt-2">
                                 <div>
                                     <h5 class="mb-1">Susun Hari Piket Guru</h5>
-                                    <small class="text-muted">Pilih hanya hari kerja yang benar-benar menjadi jadwal piket.</small>
+                                    <small class="text-muted">Opsional. Pilih hanya hari kerja yang benar-benar menjadi jadwal piket.</small>
                                 </div>
                                 <span class="badge bg-primary">{{ $teachers->count() }} guru</span>
                             </div>
@@ -199,6 +199,9 @@ body{background:linear-gradient(135deg,rgba(222,227,230,.92),rgba(238,241,243,.8
                             @enderror
 
                             <div id="picket-teacher-builder"></div>
+                            <div class="picket-inline-alert mt-3">
+                                Periode tetap dapat diajukan tanpa memilih guru atau pegawai. Penugasan dapat dilengkapi kemudian melalui menu edit; selama belum ada penugasan, periode ini belum mengubah kewajiban presensi siapa pun.
+                            </div>
                         </div>
                     </div>
 

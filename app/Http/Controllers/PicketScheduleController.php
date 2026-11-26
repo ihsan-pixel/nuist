@@ -403,14 +403,11 @@ class PicketScheduleController extends Controller
             ];
         }
 
-        if (empty($payload)) {
-            throw ValidationException::withMessages([
-                'teacher_dates' => 'Pilih minimal satu hari piket untuk minimal satu tenaga pendidik.',
-            ]);
-        }
-
         $period->submissions()->delete();
 
+        // A period may be submitted before any teacher is assigned. This is
+        // useful when the school wants to register the permission window first
+        // and complete the individual picket assignments later.
         foreach ($payload as $submission) {
             $period->submissions()->create($submission);
         }
