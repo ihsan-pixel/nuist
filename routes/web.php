@@ -1818,6 +1818,8 @@ Route::middleware(['auth'])->prefix('mobile')->name('mobile.')->group(function (
     Route::post('/picket-schedules/{picket_schedule_period}/submit', [PicketScheduleController::class, 'mobileSubmit'])->name('picket-schedules.submit');
     Route::post('/academic-calendar-approvals/picket-submissions/{picket_schedule_submission}/approve', [PicketScheduleController::class, 'principalApprove'])->name('academic-calendar-approvals.picket-submissions.approve');
     Route::post('/academic-calendar-approvals/picket-submissions/{picket_schedule_submission}/reject', [PicketScheduleController::class, 'principalReject'])->name('academic-calendar-approvals.picket-submissions.reject');
+    Route::post('/academic-calendar-approvals/picket-periods/{picket_schedule_period}/approve', [AcademicCalendarEventController::class, 'principalApprovePicketPeriod'])->name('academic-calendar-approvals.picket-periods.approve');
+    Route::post('/academic-calendar-approvals/picket-periods/{picket_schedule_period}/reject', [AcademicCalendarEventController::class, 'principalRejectPicketPeriod'])->name('academic-calendar-approvals.picket-periods.reject');
 
     // Notification routes
     Route::get('/notifications', [App\Http\Controllers\NotificationController::class, 'index'])->name('notifications');

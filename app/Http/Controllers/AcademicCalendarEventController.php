@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AcademicCalendarEvent;
 use App\Models\Madrasah;
 use App\Models\PicketScheduleSubmission;
+use App\Models\PicketSchedulePeriod;
 use App\Services\AcademicCalendarEventService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -160,6 +161,12 @@ class AcademicCalendarEventController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $picketPeriodsWithoutSubmissions = PicketSchedulePeriod::query()
+            ->where('school_id', $schoolId)
+            ->where('approval_status', PicketScheduleSubmission::APPROVAL_PENDING)
+            ->whereDoesntHave('submissions')
+            ->get();
+
         $picketPeriodItems = $picketSubmissions
             ->groupBy('picket_schedule_period_id')
             ->map(function ($groupedSubmissions) {
@@ -193,6 +200,15 @@ class AcademicCalendarEventController extends Controller
                 ];
             })
             ->values();
+
+        $picketPeriodItems = $picketPeriodItems->concat($picketPeriodsWithoutSubmissions->map(function (PicketSchedulePeriod $period) {
+            return [
+                'kind' => 'picket_period', 'status' => PicketScheduleSubmission::APPROVAL_PENDING,
+                'requested_at' => $period->created_at, 'sort_at' => optional($period->created_at)->timestamp ?? 0,
+                'period' => $period, 'submissions' => collect(), 'pending_count' => 0,
+                'approved_count' => 0, 'rejected_count' => 0, 'submission_count' => 0,
+            ];
+        }))->values();
 
         $approvalItems = $events
             ->map(function (AcademicCalendarEvent $event) {
@@ -288,6 +304,33 @@ class AcademicCalendarEventController extends Controller
         return redirect()
             ->route('mobile.academic-calendar-approvals')
             ->with('success', $totalApproved . ' pengajuan berhasil disetujui sekaligus.');
+    }
+
+    public function principalApprovePicketPeriod(Request $request, PicketSchedulePeriod $picketSchedulePeriod)
+    {
+        $schoolId = $this->resolvePrincipalSchoolId(Auth::user());
+        abort_unless((int) $picketSchedulePeriod->school_id === $schoolId, 403);
+        $validated = $request->validate(['approval_notes' => ['nullable', 'string', 'max:1000']]);
+        $picketSchedulePeriod->update([
+            'approval_status' => PicketScheduleSubmission::APPROVAL_APPROVED,
+            'approved_by' => Auth::id(), 'approved_at' => now('Asia/Jakarta'),
+            'approval_notes' => trim((string) ($validated['approval_notes'] ?? '')) ?: null,
+        ]);
+        return redirect()->route('mobile.academic-calendar-approvals')
+            ->with('success', 'Periode piket disetujui. Guru tanpa jadwal piket akan mendapat izin otomatis.');
+    }
+
+    public function principalRejectPicketPeriod(Request $request, PicketSchedulePeriod $picketSchedulePeriod)
+    {
+        $schoolId = $this->resolvePrincipalSchoolId(Auth::user());
+        abort_unless((int) $picketSchedulePeriod->school_id === $schoolId, 403);
+        $validated = $request->validate(['approval_notes' => ['nullable', 'string', 'max:1000']]);
+        $picketSchedulePeriod->update([
+            'approval_status' => PicketScheduleSubmission::APPROVAL_REJECTED,
+            'approved_by' => Auth::id(), 'approved_at' => now('Asia/Jakarta'),
+            'approval_notes' => trim((string) ($validated['approval_notes'] ?? '')) ?: null,
+        ]);
+        return redirect()->route('mobile.academic-calendar-approvals')->with('success', 'Periode piket ditolak.');
     }
 
     public function principalReject(Request $request, AcademicCalendarEvent $academicCalendarEvent)

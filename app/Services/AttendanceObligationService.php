@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Holiday;
 use App\Models\PicketScheduleSubmission;
+use App\Models\PicketSchedulePeriod;
 use App\Models\User;
 use Carbon\Carbon;
 
@@ -34,6 +35,10 @@ class AttendanceObligationService
             if ($selectedDates->contains($date->toDateString())) {
                 return $this->statusCache[$cacheKey] = self::STATUS_REQUIRED_PICKET;
             }
+        }
+
+        if ($this->hasApprovedPicketPeriod($user, $date)) {
+            return $this->statusCache[$cacheKey] = self::STATUS_NOT_REQUIRED_PICKET_PERIOD;
         }
 
         if (!$this->isBaseWorkingDay($user, $date)) {
@@ -107,5 +112,23 @@ class AttendanceObligationService
         return $date instanceof Carbon
             ? $date->copy()->startOfDay()
             : Carbon::parse($date, 'Asia/Jakarta')->startOfDay();
+    }
+
+    private function hasApprovedPicketPeriod(User $user, Carbon $date): bool
+    {
+        return $user->role === 'tenaga_pendidik'
+            && (bool) $user->madrasah_id
+            && PicketSchedulePeriod::query()
+                ->where('school_id', $user->madrasah_id)
+                ->where('approval_status', PicketScheduleSubmission::APPROVAL_APPROVED)
+                ->where('is_active', true)
+                ->whereDate('start_date', '<=', $date->toDateString())
+                ->whereDate('end_date', '>=', $date->toDateString())
+                ->whereDoesntHave('submissions', function ($query) use ($user, $date) {
+                    $query->where('user_id', $user->id)
+                        ->where('approval_status', PicketScheduleSubmission::APPROVAL_APPROVED)
+                        ->whereJsonContains('selected_dates', $date->toDateString());
+                })
+                ->exists();
     }
 }

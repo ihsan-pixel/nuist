@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use App\Models\User;
 
 class PicketSchedulePeriod extends Model
 {
@@ -17,14 +18,19 @@ class PicketSchedulePeriod extends Model
         'end_date',
         'description',
         'is_active',
+        'approval_status',
         'created_by',
         'updated_by',
+        'approved_by',
+        'approved_at',
+        'approval_notes',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
         'is_active' => 'boolean',
+        'approved_at' => 'datetime',
     ];
 
     public function school()
@@ -40,6 +46,11 @@ class PicketSchedulePeriod extends Model
     public function updater()
     {
         return $this->belongsTo(User::class, 'updated_by');
+    }
+
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
     }
 
     public function submissions()

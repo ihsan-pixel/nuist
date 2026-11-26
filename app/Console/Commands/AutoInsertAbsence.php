@@ -60,6 +60,34 @@ class AutoInsertAbsence extends Command
         foreach ($tenagaPendidikUsers as $user) {
             $obligationStatus = $this->attendanceObligationService->statusForDate($user, $date);
             if (!$this->attendanceObligationService->hasAttendanceObligation($user, $date)) {
+                if ($this->attendanceObligationService->isExcludedByApprovedPicketPeriod($user, $date)) {
+                    $existingPicketPresensi = Presensi::where('user_id', $user->id)
+                        ->where('tanggal', $date)
+                        ->first();
+
+                    if (!$existingPicketPresensi) {
+                        Presensi::create([
+                            'user_id' => $user->id,
+                            'madrasah_id' => $user->madrasah_id,
+                            'tanggal' => $date,
+                            'status' => 'izin',
+                            'keterangan' => 'Izin otomatis: tidak memiliki jadwal piket yang disetujui',
+                            'status_izin' => 'approved',
+                            'approved_by' => null,
+                            'status_kepegawaian_id' => $user->status_kepegawaian_id,
+                        ]);
+                        $this->line("Inserted approved picket permission for: {$user->name}");
+                    } elseif ($existingPicketPresensi->status === 'alpha'
+                        && $existingPicketPresensi->waktu_masuk === null
+                        && $existingPicketPresensi->waktu_keluar === null) {
+                        $existingPicketPresensi->update([
+                            'status' => 'izin',
+                            'keterangan' => 'Izin otomatis: tidak memiliki jadwal piket yang disetujui',
+                            'status_izin' => 'approved',
+                        ]);
+                        $this->line("Updated alpha to approved picket permission for: {$user->name}");
+                    }
+                }
                 $reason = $obligationStatus === AttendanceObligationService::STATUS_NOT_REQUIRED_PICKET_PERIOD
                     ? 'di luar jadwal piket'
                     : 'bukan hari wajib presensi';

@@ -362,6 +362,17 @@
                         @endif
 
                         @if($isPicketPeriod)
+                            @if($item['status'] === \App\Models\PicketScheduleSubmission::APPROVAL_PENDING && $item['submission_count'] === 0)
+                                <div class="approval-item-note">Tidak ada guru yang dijadwalkan piket. Jika disetujui, guru yang tidak memiliki jadwal piket pada periode ini akan dicatat sebagai izin otomatis.</div>
+                                <form method="POST" action="{{ route('mobile.academic-calendar-approvals.picket-periods.approve', $item['period']) }}" class="approval-form mb-3">
+                                    @csrf
+                                    <textarea name="approval_notes" class="form-control form-control-sm" placeholder="Catatan approval atau penolakan (opsional)"></textarea>
+                                    <div class="approval-actions">
+                                        <button type="submit" class="btn btn-success"><i class="bx bx-check-circle me-1"></i>Setujui Periode</button>
+                                        <button type="submit" class="btn btn-outline-danger" formaction="{{ route('mobile.academic-calendar-approvals.picket-periods.reject', $item['period']) }}"><i class="bx bx-x-circle me-1"></i>Tolak Periode</button>
+                                    </div>
+                                </form>
+                            @endif
                             <div class="collapse mt-3" id="{{ $groupCollapseId }}">
                                 <div class="d-grid gap-2">
                                     @foreach($item['submissions'] as $submission)

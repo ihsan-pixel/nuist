@@ -206,6 +206,11 @@ class PicketScheduleController extends Controller
             'approved_at' => now('Asia/Jakarta'),
             'approval_notes' => trim((string) ($validated['approval_notes'] ?? '')) ?: null,
         ]);
+        $picketScheduleSubmission->period()->update([
+            'approval_status' => PicketScheduleSubmission::APPROVAL_APPROVED,
+            'approved_by' => Auth::id(),
+            'approved_at' => now('Asia/Jakarta'),
+        ]);
 
         return redirect()
             ->route('mobile.academic-calendar-approvals')
@@ -225,6 +230,12 @@ class PicketScheduleController extends Controller
         ]);
 
         $picketScheduleSubmission->update([
+            'approval_status' => PicketScheduleSubmission::APPROVAL_REJECTED,
+            'approved_by' => Auth::id(),
+            'approved_at' => now('Asia/Jakarta'),
+            'approval_notes' => trim((string) ($validated['approval_notes'] ?? '')) ?: null,
+        ]);
+        $picketScheduleSubmission->period()->update([
             'approval_status' => PicketScheduleSubmission::APPROVAL_REJECTED,
             'approved_by' => Auth::id(),
             'approved_at' => now('Asia/Jakarta'),
