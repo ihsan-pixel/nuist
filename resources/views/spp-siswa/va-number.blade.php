@@ -4,7 +4,7 @@
 @component('components.breadcrumb') @slot('li_1') SPP Siswa @endslot @slot('title') VA Number Siswa @endslot @endcomponent
 @if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
-<div class="card mb-4"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+<div class="card mb-4 overflow-visible"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
     <div><h4 class="mb-1">VA Number Siswa</h4><p class="text-muted mb-0">Kelola nomor VA dan Kode BNI siswa sebelum membuat tagihan.</p></div>
     <div class="dropdown"><button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bx bx-layer-plus me-1"></i>Aksi</button><ul class="dropdown-menu dropdown-menu-end shadow-sm"> <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#addVaModal"><i class="bx bx-plus me-2 text-primary"></i>Tambah VA Siswa</button></li>@if(auth()->user()->role === 'super_admin')<li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#schoolBniCodeModal"><i class="bx bx-buildings me-2 text-success"></i>Input Kode BNI Sekolah</button></li>@endif</ul></div>
 </div></div>
