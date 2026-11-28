@@ -15,7 +15,13 @@ class SppSiswaVaController extends Controller
         $user = auth()->user();
         $restricted = in_array($user->role, ['admin_spp', 'admin'], true);
         $madrasahId = $restricted ? (int) $user->madrasah_id : $request->integer('madrasah_id');
-        $madrasahs = $restricted ? Madrasah::whereKey($user->madrasah_id)->get() : Madrasah::orderBy('name')->get();
+        $madrasahs = $restricted
+            ? Madrasah::whereKey($user->madrasah_id)->get()
+            : Madrasah::orderByRaw("CASE WHEN scod IS NULL OR scod = '' THEN 1 ELSE 0 END")
+                ->orderByRaw('CAST(scod AS UNSIGNED)')
+                ->orderBy('scod')
+                ->orderBy('name')
+                ->get();
         $students = Siswa::where('madrasah_id', $madrasahId)->where('is_active', true)->orderBy('nama_lengkap')->get();
         $vas = SppSiswaVaMaster::with(['siswa', 'madrasah'])->when($madrasahId, fn ($q) => $q->where('madrasah_id', $madrasahId))->latest()->paginate(20)->withQueryString();
         return view('spp-siswa.va-number', compact('madrasahs', 'students', 'vas', 'madrasahId', 'restricted'));
