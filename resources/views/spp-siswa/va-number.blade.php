@@ -2,8 +2,6 @@
 @section('title', 'VA Number Siswa')
 @section('content')
 @component('components.breadcrumb') @slot('li_1') SPP Siswa @endslot @slot('title') VA Number Siswa @endslot @endcomponent
-@if(session('success'))<div class="alert alert-success">{{ session('success') }}</div>@endif
-@if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <div class="card mb-4 overflow-visible"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
     <div><h4 class="mb-1">VA Number Siswa</h4><p class="text-muted mb-0">Kelola nomor VA dan Kode BNI siswa sebelum membuat tagihan.</p></div>
     <div class="dropdown"><button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bx bx-layer-plus me-1"></i>Aksi</button><ul class="dropdown-menu dropdown-menu-end shadow-sm"> <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#addVaModal"><i class="bx bx-plus me-2 text-primary"></i>Tambah VA Siswa</button></li>@if(auth()->user()->role === 'super_admin')<li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#schoolBniCodeModal"><i class="bx bx-buildings me-2 text-success"></i>Input Kode BNI Sekolah</button></li>@endif</ul></div>
@@ -27,4 +25,10 @@
     <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-success">Simpan Kode BNI</button></div>
 </form></div></div></div>
 @endif
+@push('scripts')
+<link rel="stylesheet" href="{{ asset('build/libs/sweetalert2/sweetalert2.min.css') }}">
+<script src="{{ asset('build/libs/sweetalert2/sweetalert2.min.js') }}"></script>
+<style>.bendahara-swal{border-radius:22px!important;background:rgba(255,255,255,.92)!important;backdrop-filter:blur(18px);box-shadow:0 20px 60px rgba(16,45,40,.2)!important;border:1px solid rgba(255,255,255,.95)!important}.bendahara-swal-confirm{border-radius:10px!important;background:linear-gradient(135deg,#004b4c,#0e8549)!important;color:#fff!important;padding:.65rem 1.3rem!important}</style>
+<script>document.addEventListener('DOMContentLoaded',()=>{const base={customClass:{popup:'bendahara-swal',confirmButton:'bendahara-swal-confirm'},buttonsStyling:false};@if(session('success'))Swal.fire({...base,icon:'success',title:'Berhasil',text:@json(session('success')),timer:2200,showConfirmButton:false});@elseif($errors->any())Swal.fire({...base,icon:'error',title:'Data belum tersimpan',html:@json(implode('<br>', $errors->all()))});@endif});</script>
+@endpush
 @endsection
