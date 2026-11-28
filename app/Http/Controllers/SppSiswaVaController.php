@@ -5,6 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Madrasah;
 use App\Models\Siswa;
 use App\Models\SppSiswaVaMaster;
+use App\Exports\SppSiswaVaTemplateExport;
+use App\Imports\SppSiswaVaImport;
+use Maatwebsite\Excel\Facades\Excel;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -41,6 +45,21 @@ class SppSiswaVaController extends Controller
         abort_if(in_array($user->role, ['admin_spp', 'admin'], true) && (int) $user->madrasah_id !== (int) $madrasah->id, 403);
         $students = Siswa::where('madrasah_id', $madrasah->id)->where('is_active', true)->with('sppVaMasters')->orderBy('nama_lengkap')->paginate(25);
         return view('spp-siswa.va-school-detail', compact('madrasah', 'students'));
+    }
+
+    public function downloadTemplate(Madrasah $madrasah): BinaryFileResponse
+    {
+        abort_if(auth()->user()->role === 'admin_spp' && (int) auth()->user()->madrasah_id !== (int) $madrasah->id, 403);
+        return Excel::download(new SppSiswaVaTemplateExport($madrasah), 'template-va-'.$madrasah->scod.'.xlsx');
+    }
+
+    public function importSchool(Request $request, Madrasah $madrasah)
+    {
+        abort_if(in_array(auth()->user()->role, ['admin_spp', 'admin'], true) && (int) auth()->user()->madrasah_id !== (int) $madrasah->id, 403);
+        $validated = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120']]);
+        $import = new SppSiswaVaImport($madrasah, auth()->id());
+        try { Excel::import($import, $validated['file']); } catch (\Throwable $e) { return back()->withErrors(['file' => $e->getMessage()]); }
+        return back()->with('success', "{$import->saved} VA siswa berhasil diimpor.");
     }
 
     public function inputPage()
