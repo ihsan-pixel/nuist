@@ -1928,6 +1928,7 @@ Route::prefix('spp-siswa')->middleware(['auth', 'role:super_admin,admin_spp,peng
     Route::post('/bni-va/export', [App\Http\Controllers\SppSiswaController::class, 'exportBniVa'])->name('bni-va.export');
     Route::post('/bni-va/import', [App\Http\Controllers\SppSiswaController::class, 'importBniVa'])->name('bni-va.import');
     Route::get('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'index'])->name('va-number');
+    Route::get('/va-number/input', [App\Http\Controllers\SppSiswaVaController::class, 'inputPage'])->name('va-number.input');
     Route::get('/va-number/school/{madrasah}', [App\Http\Controllers\SppSiswaVaController::class, 'schoolDetail'])->name('va-number.school-detail');
     Route::post('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'store'])->name('va-number.store');
     Route::delete('/va-number/{va}', [App\Http\Controllers\SppSiswaVaController::class, 'destroy'])->name('va-number.destroy');

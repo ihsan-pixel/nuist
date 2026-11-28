@@ -43,6 +43,16 @@ class SppSiswaVaController extends Controller
         return view('spp-siswa.va-school-detail', compact('madrasah', 'students'));
     }
 
+    public function inputPage()
+    {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
+        $restricted = false; $madrasahId = null;
+        $madrasahs = Madrasah::orderByRaw("CASE WHEN scod IS NULL OR scod = '' THEN 1 ELSE 0 END")->orderByRaw('CAST(scod AS UNSIGNED)')->orderBy('scod')->orderBy('name')->get();
+        $students = Siswa::where('is_active', true)->orderBy('madrasah_id')->orderBy('nama_lengkap')->get();
+        $vas = SppSiswaVaMaster::with(['siswa', 'madrasah'])->latest()->paginate(20);
+        return view('spp-siswa.va-number', compact('madrasahs', 'students', 'vas', 'madrasahId', 'restricted'));
+    }
+
     public function store(Request $request)
     {
         $user = auth()->user();
