@@ -62,7 +62,9 @@ class SppSiswaVaController extends Controller
         $validated = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120']]);
         $import = new SppSiswaVaImport($madrasah, auth()->id());
         try { Excel::import($import, $validated['file']); } catch (\Throwable $e) { return back()->withErrors(['file' => $e->getMessage()]); }
-        return back()->with('success', "{$import->saved} VA siswa berhasil diimpor.");
+        $message = "{$import->saved} VA siswa berhasil diimpor.";
+        if ($import->skipped > 0) $message .= " {$import->skipped} VA duplikat dilewati.";
+        return back()->with('success', $message);
     }
 
     public function downloadAllTemplate(): BinaryFileResponse
@@ -77,7 +79,9 @@ class SppSiswaVaController extends Controller
         $validated = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
         $import = new SppSiswaVaImport(null, auth()->id(), true);
         try { Excel::import($import, $validated['file']); } catch (\Throwable $e) { return back()->withErrors(['file' => $e->getMessage()]); }
-        return back()->with('success', "{$import->saved} VA berhasil diimpor dan data siswa baru otomatis ditambahkan.");
+        $message = "{$import->saved} VA berhasil diimpor dan data siswa baru otomatis ditambahkan.";
+        if ($import->skipped > 0) $message .= " {$import->skipped} VA duplikat dilewati.";
+        return back()->with('success', $message);
     }
 
     public function inputPage()

@@ -11,6 +11,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 class SppSiswaVaImport implements ToCollection, WithHeadingRow
 {
     public int $saved = 0;
+    public int $skipped = 0;
     public function __construct(private ?Madrasah $madrasah, private ?int $createdBy = null, private bool $allSchools = false) {}
     public function collection(Collection $rows): void
     {
@@ -27,8 +28,8 @@ class SppSiswaVaImport implements ToCollection, WithHeadingRow
             if (!$student) throw new \InvalidArgumentException("Baris {$line}: siswa tidak ditemukan pada sekolah ini.");
             $vaOwner = SppSiswaVaMaster::where('virtual_account', $va)->first();
             if ($vaOwner && ((int) $vaOwner->siswa_id !== (int) $student->id || (int) $vaOwner->madrasah_id !== (int) $madrasah->id)) {
-                $ownerName = $vaOwner->siswa?->nama_lengkap ?: 'siswa lain';
-                throw new \InvalidArgumentException("Baris {$line}: VA {$va} sudah digunakan oleh {$ownerName}. Gunakan nomor VA yang berbeda.");
+                $this->skipped++;
+                continue;
             }
             SppSiswaVaMaster::updateOrCreate(['madrasah_id' => $madrasah->id, 'siswa_id' => $student->id], ['kode_bni' => $madrasah->kode_bni, 'virtual_account' => $va, 'created_by' => $this->createdBy]);
             $this->saved++;
