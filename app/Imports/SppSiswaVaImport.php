@@ -25,6 +25,11 @@ class SppSiswaVaImport implements ToCollection, WithHeadingRow
             if (!$student && filled($row['nisn'] ?? null)) $student = Siswa::where('madrasah_id', $madrasah->id)->where('nisn', trim((string) $row['nisn']))->first();
             if (!$student && $this->allSchools) { $student = Siswa::create(['madrasah_id'=>$madrasah->id,'scod'=>$madrasah->scod,'nisn'=>trim((string)($row['nisn']??'')),'nama_lengkap'=>trim((string)($row['nama_siswa']??'')),'kelas'=>trim((string)($row['kelas']??'')),'email'=>trim((string)($row['email_siswa']??'')) ?: null,'no_hp'=>trim((string)($row['no_hp_siswa']??'')) ?: null,'nama_madrasah'=>$madrasah->name,'is_active'=>true]); }
             if (!$student) throw new \InvalidArgumentException("Baris {$line}: siswa tidak ditemukan pada sekolah ini.");
+            $vaOwner = SppSiswaVaMaster::where('virtual_account', $va)->first();
+            if ($vaOwner && ((int) $vaOwner->siswa_id !== (int) $student->id || (int) $vaOwner->madrasah_id !== (int) $madrasah->id)) {
+                $ownerName = $vaOwner->siswa?->nama_lengkap ?: 'siswa lain';
+                throw new \InvalidArgumentException("Baris {$line}: VA {$va} sudah digunakan oleh {$ownerName}. Gunakan nomor VA yang berbeda.");
+            }
             SppSiswaVaMaster::updateOrCreate(['madrasah_id' => $madrasah->id, 'siswa_id' => $student->id], ['kode_bni' => $madrasah->kode_bni, 'virtual_account' => $va, 'created_by' => $this->createdBy]);
             $this->saved++;
         }
