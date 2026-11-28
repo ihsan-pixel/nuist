@@ -1,5 +1,6 @@
 @extends('layouts.master')
 @section('title', 'Detail VA '.$madrasah->name)
+@section('css')<style>.bendahara-theme .card .table-responsive{border:1px solid #e5edef;border-radius:16px;background:rgba(255,255,255,.58);overflow-x:auto}.bendahara-theme .card table{min-width:850px;margin:0}.bendahara-theme .card table thead th{border:0;border-bottom:1px solid #e5edef;background:#f1f6f6;color:#192d37;font-size:11px;padding:13px 14px;white-space:nowrap}.bendahara-theme .card table tbody td{border:0;border-bottom:1px solid #edf2f3;color:#465a64;font-size:12px;padding:14px;vertical-align:middle}</style>@endsection
 @section('content')
 @component('components.breadcrumb') @slot('li_1') Ringkasan VA Sekolah @endslot @slot('title') Detail Siswa dan VA @endslot @endcomponent
 <div class="card mb-4"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3"><div><h4 class="mb-1">{{ $madrasah->name }}</h4><p class="text-muted mb-0">SCOD: {{ $madrasah->scod ?: '-' }} · Kode BNI: {{ $madrasah->kode_bni ?: '-' }}</p></div><a href="{{ route('spp-siswa.va-number') }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i>Kembali</a></div></div>
