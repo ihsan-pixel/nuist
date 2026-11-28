@@ -635,7 +635,7 @@
                         <th>Asal Sekolah/Madrasah</th>
                         <th>NIS / NISN</th>
                         <th>Nama Siswa</th>
-                        <th>Kelas / Jurusan</th>
+                        <th>Tingkat / Kelas / Jurusan</th>
                         <th>Kontak Siswa</th>
                         <th>Kelengkapan</th>
                         <th style="min-width: 160px;">Aksi</th>
@@ -667,7 +667,7 @@
                                 </small>
                             </td>
                             <td>
-                                <div>{{ $siswa->kelas }}</div>
+                                <div><span class="badge bg-light text-dark">Tingkat {{ $siswa->tingkat ?: '-' }}</span> {{ $siswa->kelas ?: '-' }}</div>
                                 <small class="text-muted">{{ $siswa->jurusan ?: '-' }}</small>
                             </td>
                             <td>

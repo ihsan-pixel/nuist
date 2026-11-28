@@ -32,6 +32,7 @@ class Siswa extends Authenticatable
         'email_orang_tua_wali',
         'no_hp',
         'no_hp_orang_tua_wali',
+        'tingkat',
         'kelas',
         'jurusan',
         'tahun_masuk',
@@ -71,6 +72,7 @@ class Siswa extends Authenticatable
         'email_verified_at' => 'datetime',
         'last_login_at' => 'datetime',
         'is_active' => 'boolean',
+        'tingkat' => 'integer',
     ];
 
     protected static function boot(): void
@@ -81,7 +83,41 @@ class Siswa extends Authenticatable
             if (filled($siswa->nisn)) {
                 $siswa->email_nuist = strtolower(trim($siswa->nisn)) . '@nuist.id';
             }
+
+            [$tingkat, $jurusan] = static::academicFieldsFromKelas($siswa->kelas);
+            if ($tingkat !== null) {
+                $siswa->tingkat = $tingkat;
+            }
+            if ($jurusan !== null) {
+                $siswa->jurusan = $jurusan;
+            }
         });
+    }
+
+    /** @return array{0:int|null,1:string|null} */
+    public static function academicFieldsFromKelas(?string $kelas): array
+    {
+        $value = Str::upper(trim((string) $kelas));
+        if ($value === '') {
+            return [null, null];
+        }
+
+        $tingkat = null;
+        if (preg_match('/(?:^|[^A-Z])XII(?:$|[^A-Z])/', $value)) {
+            $tingkat = 12;
+        } elseif (preg_match('/(?:^|[^A-Z])XI(?:$|[^A-Z])/', $value)) {
+            $tingkat = 11;
+        } elseif (preg_match('/(?:^|[^A-Z])X(?:$|[^A-Z])/', $value)) {
+            $tingkat = 10;
+        } elseif (preg_match('/\b(10|11|12)\b/', $value, $match)) {
+            $tingkat = (int) $match[1];
+        }
+
+        $jurusan = preg_replace('/\b(10|11|12)\b|\bX{1,3}\b|\b(KELAS|TINGKAT)\b/i', ' ', $value);
+        $jurusan = trim((string) preg_replace('/[\s\/\\|,;:()_-]+/', ' ', $jurusan));
+        $jurusan = $jurusan !== '' ? $jurusan : null;
+
+        return [$tingkat, $jurusan];
     }
 
     public function madrasah()

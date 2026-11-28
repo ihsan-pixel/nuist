@@ -82,6 +82,11 @@
         <label class="form-label">AGAMA</label>
         <input type="text" name="agama" class="form-control" value="{{ old('agama', $siswa->agama ?? '') }}">
     </div>
+    <div class="col-md-2">
+        <label class="form-label">TINGKAT</label>
+        <input type="text" class="form-control" value="{{ old('tingkat', $siswa->tingkat ?? '') }}" readonly>
+        <small class="text-muted">Otomatis dari kelas</small>
+    </div>
     <div class="col-md-3">
         <label class="form-label">KELAS</label>
         <input type="text" name="kelas" class="form-control" value="{{ old('kelas', $siswa->kelas ?? '') }}">
