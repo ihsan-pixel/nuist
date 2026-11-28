@@ -25,6 +25,7 @@ class Madrasah extends Model
         'enable_dual_polygon',
         'hari_kbm',
         'scod',
+        'kode_bni',
         // Profile fields
         'tagline',
         'deskripsi_singkat',

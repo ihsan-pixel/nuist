@@ -49,4 +49,12 @@ class SppSiswaVaController extends Controller
         $va->delete();
         return back()->with('success', 'VA siswa berhasil dihapus.');
     }
+
+    public function storeSchoolBniCode(Request $request)
+    {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
+        $validated = $request->validate(['madrasah_id' => ['required', 'exists:madrasahs,id'], 'kode_bni' => ['required', 'digits_between:5,6']]);
+        Madrasah::whereKey($validated['madrasah_id'])->update(['kode_bni' => $validated['kode_bni']]);
+        return back()->with('success', 'Kode BNI sekolah berhasil disimpan.');
+    }
 }

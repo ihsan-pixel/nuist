@@ -1930,6 +1930,7 @@ Route::prefix('spp-siswa')->middleware(['auth', 'role:super_admin,admin_spp,peng
     Route::get('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'index'])->name('va-number');
     Route::post('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'store'])->name('va-number.store');
     Route::delete('/va-number/{va}', [App\Http\Controllers\SppSiswaVaController::class, 'destroy'])->name('va-number.destroy');
+    Route::post('/va-number/school-code', [App\Http\Controllers\SppSiswaVaController::class, 'storeSchoolBniCode'])->name('va-number.school-code.store');
     Route::delete('/tagihan/{bill}', [App\Http\Controllers\SppSiswaController::class, 'destroyTagihan'])->name('tagihan.destroy');
     Route::post('/tagihan/{bill}/generate-bni-va', [App\Http\Controllers\SppSiswaPaymentController::class, 'generateBniVa'])->name('tagihan.generate-bni-va');
     Route::get('/transaksi', [App\Http\Controllers\SppSiswaController::class, 'transaksi'])->name('transaksi');

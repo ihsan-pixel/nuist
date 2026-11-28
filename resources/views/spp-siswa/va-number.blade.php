@@ -6,7 +6,7 @@
 @if($errors->any())<div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 <div class="card mb-4"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
     <div><h4 class="mb-1">VA Number Siswa</h4><p class="text-muted mb-0">Kelola nomor VA dan Kode BNI siswa sebelum membuat tagihan.</p></div>
-    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addVaModal"><i class="bx bx-plus me-1"></i>Tambah VA Siswa</button>
+    <div class="dropdown"><button class="btn btn-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bx bx-layer-plus me-1"></i>Aksi</button><ul class="dropdown-menu dropdown-menu-end shadow-sm"> <li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#addVaModal"><i class="bx bx-plus me-2 text-primary"></i>Tambah VA Siswa</button></li>@if(auth()->user()->role === 'super_admin')<li><button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#schoolBniCodeModal"><i class="bx bx-buildings me-2 text-success"></i>Input Kode BNI Sekolah</button></li>@endif</ul></div>
 </div></div>
 
 <div class="card"><div class="card-body"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>Sekolah</th><th>Siswa</th><th>Kode BNI</th><th>VA Number</th><th></th></tr></thead><tbody>@forelse($vas as $va)<tr><td>{{ $va->madrasah->scod ?? '-' }}</td><td>{{ $va->siswa->nama_lengkap ?? '-' }}<small class="d-block text-muted">{{ $va->siswa->nisn ?? '-' }}</small></td><td>{{ $va->kode_bni ?: '-' }}</td><td class="fw-semibold">{{ $va->virtual_account }}</td><td><form method="POST" action="{{ route('spp-siswa.va-number.destroy', $va) }}" onsubmit="return confirm('Hapus VA ini?')">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger">Hapus</button></form></td></tr>@empty<tr><td colspan="5" class="text-center text-muted py-4">Belum ada VA siswa.</td></tr>@endforelse</tbody></table></div>{{ $vas->links() }}</div></div>
@@ -20,4 +20,11 @@
             <div class="col-md-6"><label class="form-label">VA Number</label><input name="virtual_account" class="form-control" inputmode="numeric" required placeholder="Nomor VA dari BNI"></div>
     </div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-primary">Simpan VA</button></div>
 </form></div></div></div>
+@if(auth()->user()->role === 'super_admin')
+<div class="modal fade" id="schoolBniCodeModal" tabindex="-1" aria-labelledby="schoolBniCodeModalLabel" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><form method="POST" action="{{ route('spp-siswa.va-number.school-code.store') }}">@csrf
+    <div class="modal-header"><h5 class="modal-title" id="schoolBniCodeModalLabel">Input Kode BNI Sekolah</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+    <div class="modal-body"><p class="small text-muted">Kode BNI terdiri dari 5–6 digit.</p><label class="form-label">Sekolah/Madrasah</label><select name="madrasah_id" class="form-select mb-3" required><option value="">Pilih sekolah</option>@foreach($madrasahs as $m)<option value="{{ $m->id }}">{{ $m->scod ?: '-' }} - {{ $m->name }}{{ $m->kode_bni ? ' ('.$m->kode_bni.')' : '' }}</option>@endforeach</select><label class="form-label">Kode BNI</label><input name="kode_bni" class="form-control" inputmode="numeric" pattern="[0-9]{5,6}" maxlength="6" required placeholder="Contoh: 46064"></div>
+    <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-success">Simpan Kode BNI</button></div>
+</form></div></div></div>
+@endif
 @endsection
