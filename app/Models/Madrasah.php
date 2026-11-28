@@ -132,6 +132,11 @@ class Madrasah extends Model
         return $this->hasMany(Siswa::class, 'madrasah_id');
     }
 
+    public function sppVaMasters()
+    {
+        return $this->hasMany(SppSiswaVaMaster::class, 'madrasah_id');
+    }
+
     // Relasi lama ke TenagaPendidik model (jika masih diperlukan)
     public function tenagaPendidik()
     {

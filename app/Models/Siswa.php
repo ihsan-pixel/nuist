@@ -104,6 +104,11 @@ class Siswa extends Authenticatable
         return $this->hasMany(SppSiswaVirtualAccount::class);
     }
 
+    public function sppVaMasters()
+    {
+        return $this->hasMany(SppSiswaVaMaster::class);
+    }
+
     public function riwayatAkademik()
     {
         return $this->hasMany(SiswaRiwayatAkademik::class);

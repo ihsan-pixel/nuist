@@ -13,6 +13,14 @@ class SppSiswaVaController extends Controller
     public function index(Request $request)
     {
         $user = auth()->user();
+        if ($user->role === 'super_admin') {
+            $schools = Madrasah::query()
+                ->withCount(['siswas as active_students_count' => fn ($q) => $q->where('is_active', true)])
+                ->withCount(['sppVaMasters as active_va_count'])
+                ->orderByRaw("CASE WHEN scod IS NULL OR scod = '' THEN 1 ELSE 0 END")
+                ->orderByRaw('CAST(scod AS UNSIGNED)')->orderBy('scod')->orderBy('name')->get();
+            return view('spp-siswa.va-schools', compact('schools'));
+        }
         $restricted = in_array($user->role, ['admin_spp', 'admin'], true);
         $madrasahId = $restricted ? (int) $user->madrasah_id : $request->integer('madrasah_id');
         $madrasahs = $restricted
@@ -25,6 +33,14 @@ class SppSiswaVaController extends Controller
         $students = Siswa::where('madrasah_id', $madrasahId)->where('is_active', true)->orderBy('nama_lengkap')->get();
         $vas = SppSiswaVaMaster::with(['siswa', 'madrasah'])->when($madrasahId, fn ($q) => $q->where('madrasah_id', $madrasahId))->latest()->paginate(20)->withQueryString();
         return view('spp-siswa.va-number', compact('madrasahs', 'students', 'vas', 'madrasahId', 'restricted'));
+    }
+
+    public function schoolDetail(Madrasah $madrasah)
+    {
+        $user = auth()->user();
+        abort_if(in_array($user->role, ['admin_spp', 'admin'], true) && (int) $user->madrasah_id !== (int) $madrasah->id, 403);
+        $students = Siswa::where('madrasah_id', $madrasah->id)->where('is_active', true)->with('sppVaMasters')->orderBy('nama_lengkap')->paginate(25);
+        return view('spp-siswa.va-school-detail', compact('madrasah', 'students'));
     }
 
     public function store(Request $request)

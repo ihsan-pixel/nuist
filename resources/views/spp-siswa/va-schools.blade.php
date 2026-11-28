@@ -1,0 +1,7 @@
+@extends('layouts.master')
+@section('title', 'Ringkasan VA Sekolah')
+@section('content')
+@component('components.breadcrumb') @slot('li_1') SPP Siswa @endslot @slot('title') Ringkasan VA Sekolah @endslot @endcomponent
+<div class="card mb-4"><div class="card-body"><h4 class="mb-1">Ringkasan VA Number Sekolah</h4><p class="text-muted mb-0">Pilih sekolah untuk melihat detail siswa dan VA Number.</p></div></div>
+<div class="card"><div class="card-body"><div class="table-responsive"><table class="table table-hover align-middle"><thead><tr><th>No</th><th>Nama Sekolah</th><th>SCOD</th><th>Kode BNI</th><th>Jumlah Siswa Aktif</th><th>VA Aktif</th></tr></thead><tbody>@forelse($schools as $index => $school)<tr role="button" tabindex="0" onclick="window.location='{{ route('spp-siswa.va-number.school-detail', $school) }}'" onkeydown="if(event.key==='Enter') window.location='{{ route('spp-siswa.va-number.school-detail', $school) }}'"><td>{{ $index + 1 }}</td><td class="fw-semibold">{{ $school->name }}</td><td>{{ $school->scod ?: '-' }}</td><td>{{ $school->kode_bni ?: '-' }}</td><td>{{ number_format($school->active_students_count) }}</td><td><span class="badge bg-success-subtle text-success">{{ number_format($school->active_va_count) }}</span></td></tr>@empty<tr><td colspan="6" class="text-center text-muted py-4">Belum ada data sekolah.</td></tr>@endforelse</tbody></table></div></div></div>
+@endsection

@@ -1,0 +1,7 @@
+@extends('layouts.master')
+@section('title', 'Detail VA '.$madrasah->name)
+@section('content')
+@component('components.breadcrumb') @slot('li_1') Ringkasan VA Sekolah @endslot @slot('title') Detail Siswa dan VA @endslot @endcomponent
+<div class="card mb-4"><div class="card-body d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3"><div><h4 class="mb-1">{{ $madrasah->name }}</h4><p class="text-muted mb-0">SCOD: {{ $madrasah->scod ?: '-' }} · Kode BNI: {{ $madrasah->kode_bni ?: '-' }}</p></div><a href="{{ route('spp-siswa.va-number') }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i>Kembali</a></div></div>
+<div class="card"><div class="card-body"><div class="table-responsive"><table class="table align-middle"><thead><tr><th>No</th><th>NISN</th><th>Nama Siswa</th><th>Kelas</th><th>VA Number</th><th>Status</th></tr></thead><tbody>@forelse($students as $index => $student)<tr><td>{{ $students->firstItem() + $index }}</td><td>{{ $student->nisn ?: '-' }}</td><td class="fw-semibold">{{ $student->nama_lengkap }}</td><td>{{ $student->kelas ?: '-' }}</td><td>{{ $student->sppVaMasters->first()?->virtual_account ?: '-' }}</td><td>@if($student->sppVaMasters->isNotEmpty())<span class="badge bg-success-subtle text-success">Aktif</span>@else<span class="badge bg-secondary-subtle text-secondary">Belum ada VA</span>@endif</td></tr>@empty<tr><td colspan="6" class="text-center text-muted py-4">Belum ada siswa aktif.</td></tr>@endforelse</tbody></table></div>{{ $students->links() }}</div></div>
+@endsection
