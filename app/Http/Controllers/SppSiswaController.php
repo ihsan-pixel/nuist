@@ -210,6 +210,17 @@ class SppSiswaController extends Controller
         }, $filename, ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    public function importBniVa(Request $request, BniVaCsvService $service): RedirectResponse
+    {
+        $validated = $request->validate(['file' => ['required', 'file', 'mimes:csv,txt', 'max:5120']]);
+        $summary = $service->importExisting($validated['file'], auth()->id());
+        $message = "Import selesai: {$summary['imported']} VA baru, {$summary['updated']} VA diperbarui.";
+        if ($summary['failed'] !== []) {
+            $message .= ' Gagal '.count($summary['failed']).' baris. '.implode(' | ', array_slice($summary['failed'], 0, 5));
+        }
+        return back()->with($summary['failed'] === [] ? 'success' : 'warning', $message);
+    }
+
     public function storeTagihan(Request $request): RedirectResponse
     {
         $validated = $request->validate([

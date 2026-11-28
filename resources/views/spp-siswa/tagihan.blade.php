@@ -11,6 +11,9 @@
 @if(session('success'))
     <div class="alert alert-success alert-dismissible fade show">{{ session('success') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
 @endif
+@if(session('warning'))
+    <div class="alert alert-warning alert-dismissible fade show">{{ session('warning') }}<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+@endif
 
 @if($errors->any())
     <div class="alert alert-danger alert-dismissible fade show">
@@ -35,11 +38,30 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
                 <button class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#exportBniVaModal" {{ !$hasActiveBniVaSetting ? 'disabled' : '' }}><i class="bx bx-credit-card me-1"></i>CSV BNI VA</button>
+                <button class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#importBniVaModal"><i class="bx bx-upload me-1"></i>Import VA Existing</button>
                 <a class="btn btn-outline-secondary" href="{{ route('spp-siswa.tagihan.template', $selectedMadrasahId ? ['madrasah_id' => $selectedMadrasahId] : []) }}"><i class="bx bx-download me-1"></i>Template Import</a>
                 <button class="btn btn-outline-info" data-bs-toggle="modal" data-bs-target="#importTagihanModal" {{ $userRole === 'admin_spp' && !$hasActiveBniVaSetting ? 'disabled' : '' }}><i class="bx bx-upload me-1"></i>Import Tagihan</button>
                 <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bulkTagihanModal" {{ $userRole === 'admin_spp' && !$hasActiveBniVaSetting ? 'disabled' : '' }}><i class="bx bx-layer-plus me-1"></i>Buat Tagihan Massal</button>
                 <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#createTagihanModal" {{ $userRole === 'admin_spp' && !$hasActiveBniVaSetting ? 'disabled' : '' }}><i class="bx bx-plus me-1"></i>Buat Tagihan</button>
             </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="importBniVaModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ route('spp-siswa.bni-va.import') }}" enctype="multipart/form-data">
+                @csrf
+                <div class="modal-header"><h5 class="modal-title">Import VA BNI Existing</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body">
+                    <div class="alert alert-info">Gunakan file CSV/TXT hasil copy dari Google Spreadsheet. Sistem mencocokkan SCOD dari nomor tagihan, kemudian mencocokkan nama siswa. VA yang sudah ada tidak dibuat ulang.</div>
+                    <label class="form-label" for="bni_va_import_file">File data BNI</label>
+                    <input id="bni_va_import_file" type="file" name="file" class="form-control" accept=".csv,.txt" required>
+                    <div class="form-text">Header: Nomor Tagihan, VA, Nama Siswa, Email, No Hp, Nominal, Experied Date, Experied Time, Description.</div>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Batal</button><button class="btn btn-success"><i class="bx bx-upload me-1"></i>Import VA</button></div>
+            </form>
         </div>
     </div>
 </div>

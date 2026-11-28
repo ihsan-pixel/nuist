@@ -10,10 +10,58 @@ use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Http\UploadedFile;
 
 class BniVaCsvService
 {
     public const HEADERS = ['trx_id', 'virtual_account', 'customer_name', 'customer_email', 'customer_phone', 'trx_amount', 'expired_date', 'expired_time', 'description'];
+
+    /** Import VA yang sudah dibuat di BNI eCollection, tanpa membuat nomor baru. */
+    public function importExisting(UploadedFile $file, ?int $createdBy = null): array
+    {
+        $rows = array_map(fn ($line) => str_getcsv($line, str_contains($line, "\t") ? "\t" : ','), file($file->getRealPath(), FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES));
+        if (count($rows) < 2) {
+            throw ValidationException::withMessages(['file' => 'File import tidak memiliki data.']);
+        }
+
+        $headers = array_map(fn ($value) => preg_replace('/[^a-z0-9]+/', '_', strtolower(trim((string) $value))), array_shift($rows));
+        $aliases = ['nomor_tagihan' => ['nomor_tagihan', 'trx_id'], 'va' => ['va', 'virtual_account'], 'nama_siswa' => ['nama_siswa', 'customer_name'], 'email' => ['email', 'customer_email'], 'no_hp' => ['no_hp', 'customer_phone'], 'nominal' => ['nominal', 'trx_amount'], 'expired_date' => ['expired_date', 'experied_date'], 'expired_time' => ['expired_time', 'experied_time'], 'description' => ['description', 'deskripsi']];
+        $indexes = [];
+        foreach ($aliases as $key => $names) {
+            foreach ($names as $name) {
+                if (($index = array_search($name, $headers, true)) !== false) { $indexes[$key] = $index; break; }
+            }
+        }
+        foreach (['nomor_tagihan', 'va', 'nama_siswa', 'nominal', 'expired_date', 'expired_time'] as $required) {
+            if (!array_key_exists($required, $indexes)) throw ValidationException::withMessages(['file' => "Kolom {$required} wajib tersedia."]);
+        }
+
+        $summary = ['imported' => 0, 'updated' => 0, 'failed' => []];
+        foreach ($rows as $line => $row) {
+            try {
+                $trxId = trim((string) ($row[$indexes['nomor_tagihan']] ?? ''));
+                $va = preg_replace('/\D+/', '', (string) ($row[$indexes['va']] ?? ''));
+                if (!preg_match('/^INV-[^-]+-(\d{3})-TA(\d{2})(\d{2})-/i', $trxId, $match)) throw new \RuntimeException('Nomor tagihan tidak memuat SCOD dan kode tahun ajaran yang valid.');
+                $madrasah = \App\Models\Madrasah::where('scod', $match[1])->first();
+                if (!$madrasah) throw new \RuntimeException("SCOD {$match[1]} tidak ditemukan di NUIST.");
+                $year = '20'.$match[2].'/20'.$match[3];
+                $studentName = $this->normalizeName($row[$indexes['nama_siswa']] ?? '');
+                $student = Siswa::where('madrasah_id', $madrasah->id)->get()->first(fn ($item) => $this->normalizeName($item->nama_lengkap) === $studentName);
+                if (!$student) throw new \RuntimeException("Siswa '{$row[$indexes['nama_siswa']]}' tidak ditemukan pada madrasah {$madrasah->name}.");
+                $setting = SppSiswaSetting::where('madrasah_id', $madrasah->id)->where('tahun_ajaran', $year)->where('payment_provider', 'bni_va')->where('is_active', true)->first();
+                if (!$setting) throw new \RuntimeException("Pengaturan BNI VA aktif untuk tahun {$year} belum tersedia.");
+                if (strlen($va) < 8) throw new \RuntimeException('Nomor VA tidak valid.');
+                $expiredAt = Carbon::parse(trim(($row[$indexes['expired_date']] ?? '').' '.($row[$indexes['expired_time']] ?? '')));
+                $amount = (float) preg_replace('/[^0-9.,-]/', '', str_replace('.', '', (string) ($row[$indexes['nominal']] ?? '0')));
+                $existing = SppSiswaVirtualAccount::where('siswa_id', $student->id)->where('tahun_ajaran', $year)->first();
+                $data = ['madrasah_id' => $madrasah->id, 'siswa_id' => $student->id, 'setting_id' => $setting->id, 'trx_id' => $trxId, 'virtual_account' => $va, 'tahun_ajaran' => $year, 'customer_name' => trim((string) $row[$indexes['nama_siswa']]), 'customer_email' => isset($indexes['email']) ? trim((string) ($row[$indexes['email']] ?? '')) : $student->email, 'customer_phone' => isset($indexes['no_hp']) ? $this->phone($row[$indexes['no_hp']] ?? '') : $student->no_hp, 'trx_amount' => $amount, 'expired_at' => $expiredAt, 'description' => isset($indexes['description']) ? trim((string) ($row[$indexes['description']] ?? '')) : 'Import BNI eCollection', 'status' => 'active', 'provider_payload' => ['source' => 'bni_ecollection_import'], 'created_by' => $createdBy];
+                if ($existing) { $existing->update($data); $summary['updated']++; } else { SppSiswaVirtualAccount::create($data); $summary['imported']++; }
+            } catch (\Throwable $exception) { $summary['failed'][] = 'Baris '.($line + 2).': '.$exception->getMessage(); }
+        }
+        return $summary;
+    }
+
+    private function normalizeName(?string $value): string { return preg_replace('/\s+/', ' ', mb_strtoupper(trim((string) $value))); }
 
     public function generate(
         Madrasah $madrasah,
