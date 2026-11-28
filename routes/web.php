@@ -1927,6 +1927,9 @@ Route::prefix('spp-siswa')->middleware(['auth', 'role:super_admin,admin_spp,peng
     Route::get('/tagihan/template', [App\Http\Controllers\SppSiswaController::class, 'templateTagihan'])->name('tagihan.template');
     Route::post('/bni-va/export', [App\Http\Controllers\SppSiswaController::class, 'exportBniVa'])->name('bni-va.export');
     Route::post('/bni-va/import', [App\Http\Controllers\SppSiswaController::class, 'importBniVa'])->name('bni-va.import');
+    Route::get('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'index'])->name('va-number');
+    Route::post('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'store'])->name('va-number.store');
+    Route::delete('/va-number/{va}', [App\Http\Controllers\SppSiswaVaController::class, 'destroy'])->name('va-number.destroy');
     Route::delete('/tagihan/{bill}', [App\Http\Controllers\SppSiswaController::class, 'destroyTagihan'])->name('tagihan.destroy');
     Route::post('/tagihan/{bill}/generate-bni-va', [App\Http\Controllers\SppSiswaPaymentController::class, 'generateBniVa'])->name('tagihan.generate-bni-va');
     Route::get('/transaksi', [App\Http\Controllers\SppSiswaController::class, 'transaksi'])->name('transaksi');

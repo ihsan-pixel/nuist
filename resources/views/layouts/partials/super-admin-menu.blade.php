@@ -109,6 +109,7 @@
     <ul class="sub-menu collapse {{ request()->routeIs('spp-siswa.*') ? 'show' : '' }}" id="superAdminSpp">
         <li><a href="{{ route('spp-siswa.dashboard') }}">Dashboard SPP</a></li>
         <li><a href="{{ route('spp-siswa.tagihan') }}">Tagihan</a></li>
+            <li><a href="{{ route('spp-siswa.va-number') }}">VA Number Siswa</a></li>
         <li><a href="{{ route('spp-siswa.transaksi') }}">Transaksi</a></li>
         <li><a href="{{ route('spp-siswa.laporan') }}">Laporan</a></li>
         <li><a href="{{ route('spp-siswa.pengaturan') }}">Pengaturan</a></li>

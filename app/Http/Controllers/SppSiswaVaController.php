@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Madrasah;
+use App\Models\Siswa;
+use App\Models\SppSiswaVaMaster;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+class SppSiswaVaController extends Controller
+{
+    public function index(Request $request)
+    {
+        $user = auth()->user();
+        $restricted = in_array($user->role, ['admin_spp', 'admin'], true);
+        $madrasahId = $restricted ? (int) $user->madrasah_id : $request->integer('madrasah_id');
+        $madrasahs = $restricted ? Madrasah::whereKey($user->madrasah_id)->get() : Madrasah::orderBy('name')->get();
+        $students = Siswa::where('madrasah_id', $madrasahId)->where('is_active', true)->orderBy('nama_lengkap')->get();
+        $vas = SppSiswaVaMaster::with(['siswa', 'madrasah'])->when($madrasahId, fn ($q) => $q->where('madrasah_id', $madrasahId))->latest()->paginate(20)->withQueryString();
+        return view('spp-siswa.va-number', compact('madrasahs', 'students', 'vas', 'madrasahId', 'restricted'));
+    }
+
+    public function store(Request $request)
+    {
+        $user = auth()->user();
+        $restricted = in_array($user->role, ['admin_spp', 'admin'], true);
+        $validated = $request->validate([
+            'madrasah_id' => ['required', 'integer', $restricted ? Rule::in([$user->madrasah_id]) : Rule::exists('madrasahs', 'id')],
+            'siswa_id' => ['required', 'integer', Rule::exists('siswa', 'id')],
+            'kode_bni' => ['nullable', 'string', 'max:30'],
+            'virtual_account' => ['required', 'string', 'max:30', 'regex:/^[0-9]+$/', 'unique:spp_siswa_va_masters,virtual_account'],
+        ]);
+        abort_unless(Siswa::whereKey($validated['siswa_id'])->where('madrasah_id', $validated['madrasah_id'])->exists(), 422, 'Siswa tidak sesuai dengan madrasah.');
+        SppSiswaVaMaster::updateOrCreate(['madrasah_id' => $validated['madrasah_id'], 'siswa_id' => $validated['siswa_id']], $validated + ['created_by' => auth()->id()]);
+        return back()->with('success', 'VA siswa berhasil disimpan. Nomor tagihan dan nominal belum diproses.');
+    }
+
+    public function destroy(SppSiswaVaMaster $va)
+    {
+        $user = auth()->user();
+        abort_if(in_array($user->role, ['admin_spp', 'admin'], true) && (int) $va->madrasah_id !== (int) $user->madrasah_id, 403);
+        $va->delete();
+        return back()->with('success', 'VA siswa berhasil dihapus.');
+    }
+}

@@ -419,6 +419,12 @@
                     </a>
                 </li>
                 <li>
+                    <a href="{{ route('spp-siswa.va-number') }}" class="waves-effect">
+                        <i class="bx bx-barcode"></i>
+                        <span>VA Number Siswa</span>
+                    </a>
+                </li>
+                <li>
                     <a href="{{ route('spp-siswa.transaksi') }}" class="waves-effect">
                         <i class="bx bx-credit-card"></i>
                         <span>Transaksi</span>
@@ -445,6 +451,7 @@
                         <ul class="sub-menu collapse" id="sppSiswaSubmenu">
                             <li><a href="{{ route('spp-siswa.dashboard') }}">Dashboard SPP Siswa</a></li>
                             <li><a href="{{ route('spp-siswa.tagihan') }}">Tagihan</a></li>
+                            <li><a href="{{ route('spp-siswa.va-number') }}">VA Number Siswa</a></li>
                             <li><a href="{{ route('spp-siswa.transaksi') }}">Transaksi</a></li>
                             <li><a href="{{ route('spp-siswa.laporan') }}">Laporan</a></li>
                             <li><a href="{{ route('spp-siswa.pengaturan') }}">Pengaturan</a></li>
