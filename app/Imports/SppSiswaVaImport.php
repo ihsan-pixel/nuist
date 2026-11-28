@@ -19,7 +19,7 @@ class SppSiswaVaImport implements ToCollection, WithHeadingRow
             $line = $index + 2;
             $va = preg_replace('/\D+/', '', (string) ($row['va_number'] ?? ''));
             if ($va === '') continue;
-            if (strlen($va) < 5) throw new \InvalidArgumentException("Baris {$line}: VA Number tidak valid.");
+            if (strlen($va) < 5) { $this->skipped++; continue; }
             $madrasah = $this->madrasah ?: Madrasah::where('scod', trim((string) ($row['scod'] ?? '')))->first();
             if (!$madrasah) throw new \InvalidArgumentException("Baris {$line}: SCOD sekolah tidak ditemukan.");
             $student = Siswa::where('madrasah_id', $madrasah->id)->whereKey((int) ($row['siswa_id'] ?? 0))->first();
