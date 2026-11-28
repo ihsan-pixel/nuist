@@ -1932,6 +1932,8 @@ Route::prefix('spp-siswa')->middleware(['auth', 'role:super_admin,admin_spp,peng
     Route::get('/va-number/school/{madrasah}', [App\Http\Controllers\SppSiswaVaController::class, 'schoolDetail'])->name('va-number.school-detail');
     Route::get('/va-number/school/{madrasah}/template', [App\Http\Controllers\SppSiswaVaController::class, 'downloadTemplate'])->name('va-number.school-template');
     Route::post('/va-number/school/{madrasah}/import', [App\Http\Controllers\SppSiswaVaController::class, 'importSchool'])->name('va-number.school-import');
+    Route::get('/va-number/all-template', [App\Http\Controllers\SppSiswaVaController::class, 'downloadAllTemplate'])->name('va-number.all-template');
+    Route::post('/va-number/all-import', [App\Http\Controllers\SppSiswaVaController::class, 'importAll'])->name('va-number.all-import');
     Route::post('/va-number', [App\Http\Controllers\SppSiswaVaController::class, 'store'])->name('va-number.store');
     Route::delete('/va-number/{va}', [App\Http\Controllers\SppSiswaVaController::class, 'destroy'])->name('va-number.destroy');
     Route::post('/va-number/school-code', [App\Http\Controllers\SppSiswaVaController::class, 'storeSchoolBniCode'])->name('va-number.school-code.store');

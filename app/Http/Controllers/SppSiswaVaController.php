@@ -6,6 +6,7 @@ use App\Models\Madrasah;
 use App\Models\Siswa;
 use App\Models\SppSiswaVaMaster;
 use App\Exports\SppSiswaVaTemplateExport;
+use App\Exports\SppSiswaVaAllTemplateExport;
 use App\Imports\SppSiswaVaImport;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -49,17 +50,34 @@ class SppSiswaVaController extends Controller
 
     public function downloadTemplate(Madrasah $madrasah): BinaryFileResponse
     {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
         abort_if(auth()->user()->role === 'admin_spp' && (int) auth()->user()->madrasah_id !== (int) $madrasah->id, 403);
         return Excel::download(new SppSiswaVaTemplateExport($madrasah), 'template-va-'.$madrasah->scod.'.xlsx');
     }
 
     public function importSchool(Request $request, Madrasah $madrasah)
     {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
         abort_if(in_array(auth()->user()->role, ['admin_spp', 'admin'], true) && (int) auth()->user()->madrasah_id !== (int) $madrasah->id, 403);
         $validated = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:5120']]);
         $import = new SppSiswaVaImport($madrasah, auth()->id());
         try { Excel::import($import, $validated['file']); } catch (\Throwable $e) { return back()->withErrors(['file' => $e->getMessage()]); }
         return back()->with('success', "{$import->saved} VA siswa berhasil diimpor.");
+    }
+
+    public function downloadAllTemplate(): BinaryFileResponse
+    {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
+        return Excel::download(new SppSiswaVaAllTemplateExport(), 'template-va-semua-sekolah.xlsx');
+    }
+
+    public function importAll(Request $request)
+    {
+        abort_unless(auth()->user()->role === 'super_admin', 403);
+        $validated = $request->validate(['file' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240']]);
+        $import = new SppSiswaVaImport(null, auth()->id(), true);
+        try { Excel::import($import, $validated['file']); } catch (\Throwable $e) { return back()->withErrors(['file' => $e->getMessage()]); }
+        return back()->with('success', "{$import->saved} VA berhasil diimpor dan data siswa baru otomatis ditambahkan.");
     }
 
     public function inputPage()
