@@ -72,6 +72,13 @@
     $isIzinApprovedToday = !empty($hasBlockingIzin);
 @endphp
 
+@if(empty($hasTodayAttendance))
+    <div class="alert alert-warning border-0 shadow-sm mb-4">
+        <i class="bx bx-info-circle me-1"></i>
+        Lakukan <strong>presensi kehadiran</strong> terlebih dahulu sebelum mengisi jurnal mengajar.
+    </div>
+@endif
+
 <!-- Header Section -->
 <div class="row mb-4">
     <div class="col-12">
@@ -269,7 +276,11 @@
                                     $endTime = \Carbon\Carbon::createFromFormat('H:i:s', $schedule->end_time, 'Asia/Jakarta');
                                     $isWithinTime = $currentTime->between($startTime, $endTime);
                                 @endphp
-                                @if($isWithinTime)
+                                @if(empty($hasTodayAttendance))
+                                    <button type="button" class="btn btn-outline-warning btn-lg w-100 rounded-3 py-3" disabled>
+                                        <i class="bx bx-lock me-2 fs-5"></i> Presensi Kehadiran Terlebih Dahulu
+                                    </button>
+                                @elseif($isWithinTime)
                                     <button type="button" class="btn btn-primary btn-lg w-100 rounded-3 py-3 fw-semibold"
                                             onclick="markAttendance({{ $schedule->id }}, '{{ addslashes($schedule->subject) }}', '{{ addslashes($schedule->class_name) }}', '{{ addslashes($schedule->school->name ?? 'N/A') }}', '{{ $schedule->start_time }}', '{{ $schedule->end_time }}', '{{ $schedule->class_student_count->total_students ?? '' }}')">
                                         <i class="bx bx-check-circle me-2 fs-5"></i> Lakukan Presensi

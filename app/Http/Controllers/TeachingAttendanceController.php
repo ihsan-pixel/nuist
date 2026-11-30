@@ -84,12 +84,14 @@ class TeachingAttendanceController extends Controller
 
         $this->attachClassStudentCounts($schedules);
 
+        $hasTodayAttendance = $this->hasTodayAttendance($user, $today);
+
         $hasBlockingIzin = $schedules->contains(function ($schedule) use ($user, $approvedIzinPresensi) {
             return $approvedIzinPresensi && !($approvedIzinPresensi->type === ExternalTeachingPermissionService::TYPE
                 && ExternalTeachingPermissionService::allowsTeachingJournalForSchedule($user, $schedule));
         });
 
-        return view('teaching-attendances.index', compact('schedules', 'today', 'approvedIzinPresensi', 'approvedIzinNote', 'activePeriod', 'hasBlockingIzin'));
+        return view('teaching-attendances.index', compact('schedules', 'today', 'approvedIzinPresensi', 'approvedIzinNote', 'activePeriod', 'hasBlockingIzin', 'hasTodayAttendance'));
     }
 
     public function store(Request $request)
@@ -529,6 +531,15 @@ class TeachingAttendanceController extends Controller
 
         return $schedule->period->start_date->toDateString() <= $dateValue
             && $schedule->period->end_date->toDateString() >= $dateValue;
+    }
+
+    private function hasTodayAttendance(User $user, string $date): bool
+    {
+        return Presensi::where('user_id', $user->id)
+            ->whereDate('tanggal', $date)
+            ->where('status', 'hadir')
+            ->whereNotNull('waktu_masuk')
+            ->exists();
     }
 
     /**
