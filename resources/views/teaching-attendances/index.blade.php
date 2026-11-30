@@ -11,37 +11,37 @@
 @section('css')
 <style>
 .bg-gradient-primary {
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: #405189;
 }
 .schedule-card {
-    transition: all 0.3s ease;
-    border: none;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    border: 1px solid #e9ebec;
+    border-left: 4px solid #405189;
+    box-shadow: 0 2px 8px rgba(45, 55, 72, 0.06);
+    border-radius: 0.65rem;
 }
 .schedule-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+    box-shadow: 0 5px 14px rgba(45, 55, 72, 0.1);
 }
 .status-badge {
     position: absolute;
-    top: -8px;
-    right: -8px;
-    border-radius: 50%;
-    width: 24px;
-    height: 24px;
+    top: 1.25rem;
+    right: 1.25rem;
+    border-radius: 999px;
+    min-width: 28px;
+    height: 28px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 12px;
 }
 .attendance-success {
-    background: linear-gradient(135deg, #28a745 0%, #20c997 100%);
+    border-left-color: #0ab39c;
 }
 .attendance-pending {
-    background: linear-gradient(135deg, #ffc107 0%, #fd7e14 100%);
+    border-left-color: #f7b84b;
 }
 .attendance-izin {
-    background: linear-gradient(135deg, #0dcaf0 0%, #0aa2c0 100%);
+    border-left-color: #299cdb;
 }
 .time-indicator {
     background: rgba(255,255,255,0.9);
@@ -56,8 +56,41 @@
     border-radius: 15px;
 }
 .empty-state {
-    background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+    background: #fff;
     border: none;
+}
+.schedule-card .card-body {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.2fr) minmax(250px, 1fr) minmax(260px, 1fr);
+    gap: 1.25rem;
+    align-items: center;
+}
+.schedule-card .card-body > .d-flex,
+.schedule-card .card-body > .row,
+.schedule-card .card-body > .alert {
+    margin-bottom: 0 !important;
+}
+.schedule-card .card-body > .d-flex {
+    padding-right: 2rem;
+}
+.schedule-card .card-body > .row {
+    --bs-gutter-x: 1rem;
+}
+.schedule-card .card-body > .alert {
+    height: 100%;
+    display: flex;
+    align-items: center;
+}
+@media (max-width: 767.98px) {
+    .schedule-card .card-body {
+        display: block;
+    }
+    .schedule-card .card-body > * + * {
+        margin-top: 1rem !important;
+    }
+    .schedule-card .card-body > .d-flex {
+        padding-right: 2.5rem;
+    }
 }
 </style>
 @endsection
@@ -390,6 +423,19 @@
                                     </div>
                                 </div>
                             </div>
+                            <div class="col-12 col-md-6">
+                                <div class="d-flex align-items-center p-2 bg-light rounded-2">
+                                    <div class="avatar-sm me-3">
+                                        <div class="avatar-title bg-secondary bg-opacity-10 text-secondary rounded-circle">
+                                            <i class="bx bx-id-card"></i>
+                                        </div>
+                                    </div>
+                                    <div class="grow">
+                                        <small class="text-muted d-block">Nomor Kartu NU</small>
+                                        <span id="modal-card-number" class="fw-medium">{{ auth()->user()->kartanu ?: '-' }}</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -617,6 +663,7 @@ function markAttendance(scheduleId, subject, className, schoolName, startTime, e
     $('#modal-class').text(className);
     $('#modal-school').text(schoolName);
     $('#modal-time').text(startTime + ' - ' + endTime);
+    $('#modal-card-number').text(@json(auth()->user()->kartanu ?: '-'));
 
     $('#attendanceModal').modal('show');
     updateLocationStatus('loading', 'Mendapatkan lokasi Anda...');

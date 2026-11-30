@@ -63,6 +63,19 @@ class TahunPelajaranController extends Controller
         return redirect()->route('tahun-pelajaran.index')->with('success', 'Tahun Pelajaran berhasil dihapus.');
     }
 
+    public function destroySelected(Request $request)
+    {
+        $validated = $request->validate([
+            'selected_ids' => ['required', 'array', 'min:1'],
+            'selected_ids.*' => ['integer', 'exists:tahun_pelajaran,id'],
+        ]);
+
+        $deleted = TahunPelajaran::whereIn('id', $validated['selected_ids'])->delete();
+
+        return redirect()->route('tahun-pelajaran.index')
+            ->with('success', $deleted . ' tahun pelajaran berhasil dihapus.');
+    }
+
     /**
      * Import data from Excel/CSV.
      */
