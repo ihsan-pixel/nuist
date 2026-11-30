@@ -34,14 +34,6 @@
                 <div class="card-body">
 
                     <div class="mb-3 d-flex justify-content-end gap-2">
-                        <form id="bulkDeleteForm" action="{{ route('tahun-pelajaran.destroy-selected') }}" method="POST" class="me-auto">
-                            @csrf
-                            @method('DELETE')
-                            <div id="selectedYearInputs"></div>
-                            <button type="submit" id="bulkDeleteButton" class="btn btn-outline-danger" disabled>
-                                <i class="bx bx-trash"></i> Hapus Terpilih
-                            </button>
-                        </form>
                         <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambahTahunPelajaran">
                             <i class="bx bx-plus"></i> Tambah Tahun Pelajaran
                         </button>
@@ -68,7 +60,6 @@
                 <table id="datatable-buttons" class="table table-bordered dt-responsive nowrap w-100">
                     <thead class="table-light">
                         <tr>
-                            <th><input type="checkbox" id="selectAllYears" class="form-check-input" aria-label="Pilih semua tahun pelajaran"></th>
                             <th>No</th>
                             <th>Tahun Pelajaran</th>
                             <th>Action</th>
@@ -77,7 +68,6 @@
                     <tbody>
                         @forelse($tahunPelajaran as $index => $tp)
                             <tr>
-                                <td><input type="checkbox" class="form-check-input year-checkbox" value="{{ $tp->id }}" aria-label="Pilih tahun pelajaran {{ $tp->name }}"></td>
                                 <td>{{ $index + 1 }}</td>
                                 <td>{{ $tp->name }}</td>
                                 <td>
@@ -121,7 +111,7 @@
                             </div>
                         @empty
                             <tr>
-                                <td colspan="4" class="text-center p-4">
+                                <td colspan="3" class="text-center p-4">
                                     <div class="alert alert-info d-inline-block text-center" role="alert">
                                         <i class="bx bx-info-circle bx-lg me-2"></i>
                                         <strong>Belum ada data Tahun Pelajaran</strong><br>
@@ -221,26 +211,6 @@
 
             table.buttons().container()
                 .appendTo('#datatable-buttons_wrapper .col-md-6:eq(0)');
-
-            function syncBulkDeleteState() {
-                const selected = $('.year-checkbox:checked').map(function () { return this.value; }).get();
-                $('#selectedYearInputs').html(selected.map(function (id) {
-                    return '<input type="hidden" name="selected_ids[]" value="' + id + '">';
-                }).join(''));
-                $('#bulkDeleteButton').prop('disabled', selected.length === 0);
-                $('#selectAllYears').prop('checked', selected.length > 0 && selected.length === $('.year-checkbox').length);
-            }
-
-            $(document).on('change', '.year-checkbox', syncBulkDeleteState);
-            $('#selectAllYears').on('change', function () {
-                $('.year-checkbox').prop('checked', this.checked);
-                syncBulkDeleteState();
-            });
-            $('#bulkDeleteForm').on('submit', function (event) {
-                if (!$('.year-checkbox:checked').length || !confirm('Yakin ingin menghapus tahun pelajaran yang dipilih?')) {
-                    event.preventDefault();
-                }
-            });
         });
     </script>
 @endsection
