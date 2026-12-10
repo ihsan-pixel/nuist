@@ -122,11 +122,13 @@ document.addEventListener('DOMContentLoaded', function () {
         input.type = input.type === 'password' ? 'text' : 'password';
         button.querySelector('i').className = input.type === 'password' ? 'bx bx-show' : 'bx bx-hide';
     }));
-    form.addEventListener('submit', function (event) {
-        const password = form.querySelector('[name="password"]');
-        const confirmation = form.querySelector('[name="password_confirmation"]');
-        if (password.value !== confirmation.value) { event.preventDefault(); confirmation.setCustomValidity('Konfirmasi password tidak sama.'); confirmation.reportValidity(); } else confirmation.setCustomValidity('');
-    });
+    const confirmationInput = form.querySelector('[name="password_confirmation"]');
+    // Diperiksa setiap kali diketik, supaya status tidak valid hilang begitu password disamakan.
+    const checkConfirmation = () => confirmationInput.setCustomValidity(passwordInput.value === confirmationInput.value ? '' : 'Konfirmasi password tidak sama.');
+    passwordInput.addEventListener('input', checkConfirmation);
+    confirmationInput.addEventListener('input', checkConfirmation);
+    // Isian tidak valid di langkah tersembunyi tidak bisa menampilkan pesan, jadi buka langkahnya.
+    form.addEventListener('invalid', () => showStep(Number(form.querySelector('.tp-step :invalid').closest('.tp-step').dataset.step)), true);
     showStep(1);
 
     @if($errors->any() && old('nama') !== null)
