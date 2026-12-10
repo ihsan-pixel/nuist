@@ -32,6 +32,15 @@
     .tp-stepper span{flex:1;border-bottom:3px solid #dce7e9;padding:.55rem .4rem;color:#8a9aa2;font-size:.75rem;font-weight:600;text-align:center}.tp-stepper span.active{border-color:#08745a;color:#08745a}
     .tp-page table thead th{border:0;border-bottom:1px solid #e5edef;background:#f1f6f6;color:var(--tp-ink);font-size:11px;padding:13px 14px;white-space:nowrap}.tp-page table tbody td{border:0;border-bottom:1px solid #edf2f3;color:#465a64;font-size:12px;padding:14px;vertical-align:middle}.tp-page .btn{border-radius:10px}.tp-page .tp-toolbar .btn{border-radius:12px}.tp-page .pagination{margin:16px 0 0}
     @media(max-width:767.98px){.tp-page .tp-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.tp-page .tp-content{padding:14px}.tp-page .tp-toolbar .btn{width:100%}.tp-modal-content .modal-body{padding:1rem}.tp-modal-content .tp-step{min-height:0}.tp-modal-content .tp-step .form-label{min-height:0}}
+    .swal2-container.tp-swal-backdrop{background:rgba(18,40,46,.38);backdrop-filter:blur(7px)}
+    .swal2-popup.tp-swal{width:min(440px,calc(100vw - 32px));padding:1.75rem 1.5rem 1.5rem;border:1px solid rgba(255,255,255,.95);border-radius:24px;background:linear-gradient(155deg,rgba(255,255,255,.97),rgba(236,246,243,.9));backdrop-filter:blur(22px) saturate(160%);box-shadow:0 24px 60px rgba(18,52,60,.26),inset 0 1px 0 #fff;overflow:hidden}
+    .swal2-popup.tp-swal::before{content:'';position:absolute;inset:0 0 auto;height:96px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0));pointer-events:none}
+    .swal2-popup.tp-swal .swal2-title{padding:.6rem 0 0;color:#192d37;font-size:1.3rem;font-weight:700}
+    .swal2-popup.tp-swal .swal2-html-container{margin:.6rem 0 0;color:#52666f;font-size:.88rem;line-height:1.55}
+    .swal2-popup.tp-swal ul{margin:0;padding:.75rem 1rem .75rem 2rem;border-radius:14px;background:rgba(220,53,69,.07);color:#8f2531;text-align:left}
+    .swal2-popup.tp-swal .tp-swal-button{position:relative;min-width:150px;padding:.65rem 1.6rem;border:0;border-radius:12px;background:linear-gradient(180deg,#14a27e,#08745a);box-shadow:0 8px 18px rgba(8,116,90,.3),inset 0 1px 0 rgba(255,255,255,.45);color:#fff;font-weight:600}
+    .swal2-popup.tp-swal.tp-swal-error .tp-swal-button{background:linear-gradient(180deg,#e45a68,#c02f40);box-shadow:0 8px 18px rgba(192,47,64,.28),inset 0 1px 0 rgba(255,255,255,.45)}
+    .swal2-popup.tp-swal .tp-swal-button:focus-visible{outline:3px solid rgba(8,116,90,.45);outline-offset:2px}
 </style>
 @endsection
 <div class="row tp-page">
@@ -42,8 +51,6 @@
                 <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambahTP"><i class="bx bx-plus me-1"></i> Tambah Pengajuan</button><a href="{{ route('tenaga-pendidik.index') }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i> Data Tenaga Pendidik</a></div>
             </div>
             <div class="card-body tp-content">
-                @if(session('success'))<div class="alert alert-success" role="alert">{{ session('success') }}</div>@endif
-                @if(session('error'))<div class="alert alert-danger" role="alert">{{ session('error') }}</div>@endif
                 @if($errors->any())<div class="alert alert-danger" role="alert"><strong>Data belum tersimpan.</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
                 <div class="row g-3 mb-4">
                     @foreach([['menunggu_review','Menunggu Review','info'],['perlu_perbaikan','Perlu Perbaikan','warning'],['disetujui','Disetujui','success']] as [$key,$label,$color])
@@ -71,6 +78,7 @@
         </div>
     </div>
 </div>
+<script src="{{ asset('build/libs/sweetalert2/sweetalert2.all.min.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     let currentStep = 1;
@@ -131,14 +139,31 @@ document.addEventListener('DOMContentLoaded', function () {
     form.addEventListener('invalid', () => showStep(Number(form.querySelector('.tp-step :invalid').closest('.tp-step').dataset.step)), true);
     showStep(1);
 
-    @if($errors->any() && old('nama') !== null)
-    // Pengajuan ditolak validasi: isi ulang form (kecuali password dan file) dan buka kembali modal.
-    Object.entries({{ \Illuminate\Support\Js::from(collect(old())->except(['_token', 'password', 'password_confirmation'])) }}).forEach(([name, value]) => {
-        const field = form.querySelector(`[name="${name}"]`);
-        if (field && field.type !== 'file') field.value = value ?? '';
+    const notify = (icon, title, options) => Swal.fire(Object.assign({
+        icon, title,
+        confirmButtonText: 'Mengerti',
+        buttonsStyling: false,
+        customClass: { container: 'tp-swal-backdrop', popup: icon === 'error' ? 'tp-swal tp-swal-error' : 'tp-swal', confirmButton: 'tp-swal-button' },
+    }, options));
+
+    @if(session('success'))
+    notify('success', 'Berhasil', { text: {{ \Illuminate\Support\Js::from(session('success')) }}, confirmButtonText: 'Oke' });
+    @elseif(session('error'))
+    notify('error', 'Gagal', { text: {{ \Illuminate\Support\Js::from(session('error')) }} });
+    @elseif($errors->any())
+    const errorList = document.createElement('ul');
+    {{ \Illuminate\Support\Js::from($errors->all()) }}.forEach(message => errorList.appendChild(document.createElement('li')).textContent = message);
+    notify('error', 'Data belum tersimpan', { html: errorList }).then(() => {
+        @if(old('nama') !== null)
+        // Isi ulang form (kecuali password dan file), lalu buka kembali setelah notifikasi ditutup.
+        Object.entries({{ \Illuminate\Support\Js::from(collect(old())->except(['_token', 'password', 'password_confirmation'])) }}).forEach(([name, value]) => {
+            const field = form.querySelector(`[name="${name}"]`);
+            if (field && field.type !== 'file') field.value = value ?? '';
+        });
+        madrasahSelect?.dispatchEvent(new Event('change'));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTambahTP')).show();
+        @endif
     });
-    madrasahSelect?.dispatchEvent(new Event('change'));
-    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTambahTP')).show();
     @endif
 });
 </script>
