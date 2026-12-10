@@ -34,12 +34,14 @@
                     }
                 @endphp
 
+                @if(auth()->user()->madrasah_id)
                 <li>
                     <a href="{{ url('/dashboard') }}" class="waves-effect">
                         <i class="bx bx-home-circle"></i>
                         <span>Dashboard PPDB</span>
                     </a>
                 </li>
+                @endif
                 <li>
                     <a href="{{ url('/ppdb/lp/pendaftar/' . $spmbSlug) }}" class="waves-effect">
                         <i class="bx bx-file"></i>

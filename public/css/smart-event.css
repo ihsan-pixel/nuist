@@ -1,0 +1,64 @@
+/* NUIST Smart Event. Tema mengikuti halaman Pengajuan Tenaga Pendidik; semua aturan dibatasi ke modul ini. */
+body.smart-event-theme{background:linear-gradient(135deg,rgba(222,227,230,.92),rgba(238,241,243,.88) 52%,rgba(215,222,225,.92))}
+body.smart-event-theme .main-content{background:transparent!important}
+
+.se-page{--se-green:#08745a;--se-ink:#192d37;--se-muted:#6c7c86;--se-line:#e5edef;padding:8px 0 24px}
+.se-page .se-shell{border:1px solid rgba(255,255,255,.86);border-radius:22px;background:rgba(255,255,255,.68);backdrop-filter:blur(18px);box-shadow:0 8px 26px rgba(32,70,78,.08);overflow:hidden}
+.se-page .se-content{padding:0 24px 24px}
+
+/* Tab modul */
+.se-page .se-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:12px 16px;border-bottom:1px solid var(--se-line)}
+.se-page .se-tabs a{display:flex;align-items:center;gap:6px;flex:none;padding:8px 12px;border-radius:12px;color:#526074;font-size:12px;font-weight:600}
+.se-page .se-tabs a i{color:var(--se-green);font-size:16px}
+.se-page .se-tabs a:hover{background:rgba(7,116,90,.08)}
+.se-page .se-tabs a.active{background:linear-gradient(135deg,rgba(224,246,238,.9),rgba(205,237,225,.68));color:#075f4a;box-shadow:0 6px 14px rgba(8,116,90,.1),inset 0 1px 0 rgba(255,255,255,.9)}
+.se-page .se-tabs-divider{flex:none;width:1px;height:22px;margin:0 6px;background:#d5e0e2}
+
+/* Toolbar halaman */
+.se-page .se-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;margin:0 -24px 20px;padding:22px 24px;border-bottom:1px solid var(--se-line)}
+.se-page .se-head>div:first-child::before{content:'SMART EVENT';display:block;margin-bottom:4px;color:var(--se-green);font-size:11px;font-weight:700;letter-spacing:.08em}
+.se-page .se-head p{margin:5px 0 0;color:var(--se-muted);font-size:12px}
+.se-page .se-title{margin:0;color:var(--se-ink);font-size:22px;font-weight:700}
+.se-page .se-head .se-title+.text-muted{font-size:12px}
+.se-page .se-back{display:block;margin-bottom:6px;font-size:12px}
+.se-page .se-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* Panel, filter, tabel */
+.se-page .se-surface{border:1px solid var(--se-line);border-radius:16px;background:rgba(255,255,255,.58)}
+.se-page .se-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--se-line)}
+.se-page .se-panel-head h2,.se-page h2.h5,.se-page h2.h4{margin:0;color:var(--se-ink);font-size:15px;font-weight:700}
+.se-page .se-surface>h2.h5,.se-page .se-surface h2.h5.mb-3{margin-bottom:12px!important}
+.se-page .se-panel-body{padding:18px}
+.se-page .table thead th{border:0;border-bottom:1px solid var(--se-line);background:#f1f6f6;color:var(--se-ink);font-size:11px;padding:13px 14px;white-space:nowrap}
+.se-page .table td{border:0;border-bottom:1px solid #edf2f3;color:#465a64;font-size:12px;padding:14px;vertical-align:middle}
+.se-page .table tbody tr:last-child td{border-bottom:0}
+.se-page .table{margin:0}
+.se-page .form-label{margin-bottom:.4rem;color:#334155;font-size:.82rem;font-weight:600}
+.se-page .form-control,.se-page .form-select{border-color:#dce7e9;border-radius:9px}
+.se-page .btn{border-radius:10px}
+.se-page .se-head .btn{border-radius:12px}
+.se-page .pagination{margin:16px 0 0}
+
+/* Kotak angka */
+.se-page .se-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px;margin:0}
+.se-page .se-strip>div{padding:16px;border:1px solid #dce7e9;border-radius:14px;background:rgba(255,255,255,.58);box-shadow:0 5px 14px rgba(32,70,78,.05)}
+.se-page .se-strip dt{color:var(--se-muted);font-size:12px;font-weight:400}
+.se-page .se-strip dd{margin:4px 0 0;color:var(--se-green);font-size:26px;font-weight:600;font-variant-numeric:tabular-nums}
+.se-page .se-strip dd small{color:var(--se-muted);font-size:13px;font-weight:400}
+
+/* Status, daftar, menu lipat */
+.se-page .se-status{display:inline-flex;align-items:center;gap:6px;color:#465a64;font-size:12px;white-space:nowrap}
+.se-page .se-status::before{content:'';width:7px;height:7px;border-radius:50%;background:#9aa7a3}
+.se-page .se-status.is-published::before{background:#2f6fb0}.se-page .se-status.is-ongoing::before{background:#1f8a4c}.se-page .se-status.is-completed::before{background:var(--se-green)}
+.se-page .se-list{margin:0;padding:0;list-style:none}.se-page .se-list li{display:flex;justify-content:space-between;gap:16px;padding:11px 18px;border-bottom:1px solid #edf2f3;color:#465a64;font-size:12px}.se-page .se-list li:last-child{border-bottom:0}.se-page .se-list small{color:var(--se-muted);white-space:nowrap}
+.se-page .se-menu{position:relative}.se-page .se-menu>summary{list-style:none;cursor:pointer}.se-page .se-menu>summary::-webkit-details-marker{display:none}
+.se-page .se-menu-list{position:absolute;right:0;z-index:20;min-width:220px;margin-top:6px;padding:6px;border:1px solid var(--se-line);border-radius:14px;background:#fff;box-shadow:0 18px 40px rgba(22,53,61,.16)}
+.se-page .se-menu-list a{display:block;padding:9px 12px;border-radius:9px;color:var(--se-ink);font-size:12px}.se-page .se-menu-list a:hover{background:#f1f6f6}
+.se-page .se-disclosure{margin-bottom:16px}.se-page .se-disclosure>summary{cursor:pointer;padding:13px 18px;color:var(--se-green);font-size:13px;font-weight:600}.se-page .se-disclosure[open]>summary{border-bottom:1px solid var(--se-line)}
+
+@media (max-width:767.98px){
+ .se-page .se-content{padding:0 14px 14px}
+ .se-page .se-head{flex-direction:column;align-items:flex-start;margin:0 -14px 14px;padding:18px 14px}
+ .se-page .se-tabs{flex-wrap:nowrap;overflow-x:auto}.se-page .se-tabs a{min-height:44px}
+}
+@media (prefers-reduced-motion:reduce){.se-page *{transition:none!important}}

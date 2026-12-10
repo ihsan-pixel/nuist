@@ -4,6 +4,9 @@
         <i class="bx bx-home-circle"></i><span>Dashboard</span>
     </a>
 </li>
+@if(Route::has('smart-event.dashboard'))
+<li><a href="{{ route('smart-event.dashboard') }}" class="waves-effect {{ request()->routeIs('smart-event.*') ? 'active' : '' }}"><i class="bx bx-calendar-event"></i><span>Smart Event</span></a></li>
+@endif
 
 <li class="menu-title">ORGANISASI & PENGGUNA</li>
 <li>

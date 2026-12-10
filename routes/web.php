@@ -2527,3 +2527,4 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
 });
 
 require __DIR__.'/bpppmnu.php';
+require __DIR__.'/smart-event.php';

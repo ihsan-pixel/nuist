@@ -1,0 +1,3 @@
+<?php
+use Illuminate\Database\Migrations\Migration;use Illuminate\Database\Schema\Blueprint;use Illuminate\Support\Facades\Schema;
+return new class extends Migration{public function up():void{Schema::table('smart_event_participants',function(Blueprint $t){$t->boolean('public_welcome_opt_out')->default(false)->after('is_active');});Schema::table('smart_event_displays',function(Blueprint $t){$t->unsignedInteger('volume')->default(100)->after('is_audio_leader');$t->boolean('is_muted')->default(false)->after('volume');});}public function down():void{Schema::table('smart_event_displays',fn(Blueprint $t)=>$t->dropColumn(['volume','is_muted']));Schema::table('smart_event_participants',fn(Blueprint $t)=>$t->dropColumn('public_welcome_opt_out'));}};

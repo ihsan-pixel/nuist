@@ -1,0 +1,131 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SmartEvent;
+use App\Models\SmartEventCategory;
+use App\Models\SmartEventParticipant;
+use App\Models\User;
+use App\Models\SmartEventMembership;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+class SmartEventFoundationTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutMiddleware(\App\Http\Middleware\UpdateLastSeen::class);
+        config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+        DB::purge('sqlite');
+        Schema::create('app_settings', function (Blueprint $table) { $table->id(); $table->string('app_name')->default('NUIST'); $table->string('app_version')->default('test'); $table->timestamps(); });
+        DB::table('app_settings')->insert(['app_name' => 'NUIST', 'app_version' => 'test']);
+        // Dibaca oleh sidebar layout utama NUIST.
+        Schema::create('ppdb_settings', function (Blueprint $table) { $table->id(); $table->unsignedBigInteger('sekolah_id')->nullable(); $table->integer('tahun')->nullable(); $table->string('slug')->nullable(); });
+        Schema::create('madrasahs', function (Blueprint $table) { $table->id(); $table->string('name')->nullable(); });
+        Schema::create('users', function (Blueprint $table) { $table->id(); $table->string('name'); $table->string('email')->unique(); $table->string('password'); $table->string('role')->nullable(); $table->string('nuist_id')->nullable(); $table->boolean('is_active')->default(true); $table->timestamps(); });
+        (require database_path('migrations/2026_12_05_000001_create_smart_event_foundation_tables.php'))->up();
+        (require database_path('migrations/2026_12_05_000002_allow_smart_event_card_replacements.php'))->up();
+        (require database_path('migrations/2026_12_05_000003_create_smart_event_registrations.php'))->up();
+        (require database_path('migrations/2026_12_05_000004_create_smart_event_import_reports.php'))->up();
+        (require database_path('migrations/2026_12_05_000005_create_smart_event_welcome_tables.php'))->up();
+        (require database_path('migrations/2026_12_05_000007_add_welcome_privacy_and_display_audio_fields.php'))->up();
+    }
+
+    public function test_super_admin_can_create_event_and_participant_isolated_by_event(): void
+    {
+        $admin = User::create(['name' => 'Smart Admin', 'email' => 'smart@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $this->actingAs($admin)->post('/smart-event/events', ['name' => 'Event Uji', 'timezone' => 'Asia/Jakarta'])->assertRedirect();
+        $event = SmartEvent::firstOrFail();
+        $category = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'Peserta']);
+        SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Peserta Uji', 'category_id' => $category->id]);
+        $this->assertSame(1, $event->participants()->count());
+        $this->assertSame(0, SmartEvent::where('id', '!=', $event->id)->withCount('participants')->first()?->participants_count ?? 0);
+    }
+
+    public function test_non_member_cannot_open_event_detail(): void
+    {
+        $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $other = User::create(['name' => 'Other', 'email' => 'other@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Private Event', 'slug' => 'private-event', 'created_by' => $admin->id]);
+        $this->actingAs($other)->get('/smart-event/events/'.$event->id)->assertForbidden();
+    }
+
+    public function test_imports_300_synthetic_participants_and_generates_unique_cards(): void
+    {
+        $admin = User::create(['name' => 'Bulk Admin', 'email' => 'bulk@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Bulk Event', 'slug' => 'bulk-event', 'created_by' => $admin->id]);
+        $csv = "full_name,organization,position,category,greeting_name,group_name,is_vip\n";
+        for ($i = 1; $i <= 300; $i++) $csv .= "Peserta {$i},Instansi {$i},Jabatan,Peserta,,Kelompok,0\n";
+        $this->actingAs($admin)->post(route('smart-event.participants.import.preview', $event), ['file' => UploadedFile::fake()->createWithContent('participants.csv', $csv)])->assertOk();
+        $this->post(route('smart-event.participants.import.confirm', $event))->assertRedirect();
+        $this->assertDatabaseHas('smart_event_import_reports', ['event_id' => $event->id, 'total_rows' => 300, 'created_rows' => 300]);
+        $this->assertSame(300, $event->participants()->count());
+        $this->post(route('smart-event.cards.generate', $event))->assertRedirect();
+        $this->assertSame(300, $event->cards()->count());
+        $this->assertSame(300, $event->cards()->distinct('token_hash')->count('token_hash'));
+        $card = $event->cards()->first();
+        $this->get(route('smart-event.cards.qr', [$event, $card]))->assertOk()->assertHeader('Content-Type', 'image/svg+xml');
+        $this->get(route('smart-event.participants.template', $event))->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->get(route('smart-event.participants.export', [$event, 'xlsx' => 1]))->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->get(route('smart-event.participants.export-canva', [$event, 'xlsx' => 1]))->assertOk()->assertHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        $this->get(route('smart-event.registration.monitor', $event))->assertOk();
+        $this->post(route('smart-event.cards.revoke', [$event, $card]))->assertRedirect();
+        $this->assertSame('revoked', $card->fresh()->status);
+        $this->get(route('smart-event.cards.qr', [$event, $card]))->assertNotFound();
+        $this->post(route('smart-event.cards.replace', [$event, $card]))->assertRedirect();
+        $this->assertSame(301, $event->cards()->count());
+    }
+
+    public function test_imports_300_synthetic_participants_from_actual_xlsx(): void
+    {
+        $admin = User::create(['name' => 'XLSX Admin', 'email' => 'xlsx@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'XLSX Event', 'slug' => 'xlsx-event', 'created_by' => $admin->id]);
+        $spreadsheet = new Spreadsheet(); $sheet = $spreadsheet->getActiveSheet();
+        $sheet->fromArray(['full_name', 'organization', 'position', 'category', 'greeting_name', 'group_name', 'is_vip'], null, 'A1');
+        for ($i = 1; $i <= 300; $i++) $sheet->fromArray(["XLSX Peserta {$i}", "Instansi {$i}", 'Jabatan', 'Peserta', '', 'Kelompok', '0'], null, 'A'.($i + 1));
+        $path = tempnam(sys_get_temp_dir(), 'smart-event-xlsx-').'.xlsx'; (new Xlsx($spreadsheet))->save($path);
+        $file = UploadedFile::fake()->createWithContent('participants.xlsx', file_get_contents($path)); unlink($path);
+        $this->actingAs($admin)->post(route('smart-event.participants.import.preview', $event), ['file' => $file])->assertOk();
+        $this->post(route('smart-event.participants.import.confirm', $event))->assertRedirect();
+        $this->assertSame(300, $event->participants()->count());
+    }
+
+    public function test_registration_is_idempotent_and_rejects_revoked_card(): void
+    {
+        $admin = User::create(['name' => 'Registration Admin', 'email' => 'registration@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Registration Event', 'slug' => 'registration-event', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Scan Test']);
+        $raw = bin2hex(random_bytes(32)); $card = $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $raw), 'raw_token' => $raw]);
+        $payload = ['token' => $raw, 'idempotency_key' => 'client-1', 'device_identifier' => 'test-device'];
+        $this->actingAs($admin)->postJson(route('smart-event.registration.register', $event), $payload)->assertOk()->assertJsonPath('duplicate', false);
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $raw, 'idempotency_key' => 'client-2'])->assertOk()->assertJsonPath('duplicate', true);
+        $this->assertDatabaseCount('smart_event_registrations', 1);
+        $this->assertDatabaseCount('smart_event_welcome_jobs', 1);
+        $card->update(['status' => 'revoked', 'revoked_at' => now()]);
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $raw, 'idempotency_key' => 'client-3'])->assertUnprocessable();
+    }
+
+    public function test_role_matrix_and_cross_event_isolation(): void
+    {
+        $owner = User::create(['name' => 'Owner Matrix', 'email' => 'matrix-owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Matrix Event', 'slug' => 'matrix-event', 'created_by' => $owner->id]);
+        $otherEvent = SmartEvent::create(['name' => 'Other Matrix', 'slug' => 'other-matrix', 'created_by' => $owner->id]);
+        $roles = ['event_admin' => ['event.manage','participants.manage','access.manage'], 'registration' => ['participants.manage'], 'attendance' => ['attendance.scan'], 'consumption' => ['consumption.scan'], 'protocol' => ['protocol.manage'], 'doorprize' => ['doorprize.manage'], 'display' => ['display.manage'], 'viewer' => ['dashboard.view']];
+        foreach ($roles as $role => $permissions) { $user = User::create(['name' => $role, 'email' => $role.'@matrix.test', 'password' => Hash::make('secret'), 'role' => 'admin']); SmartEventMembership::create(['event_id' => $event->id, 'user_id' => $user->id, 'role' => $role, 'permissions' => $permissions]); $this->assertTrue($event->allows($user, $permissions[0])); $this->assertFalse($otherEvent->allows($user, $permissions[0])); }
+        $eventAdmin = User::where('email', 'event_admin@matrix.test')->first(); $this->actingAs($eventAdmin)->get(route('smart-event.events.show', $event))->assertOk(); $this->post(route('smart-event.access.store', $event), ['user_id' => $eventAdmin->id, 'role' => 'event_admin'])->assertForbidden();
+    }
+
+    public function test_phase5_privacy_opt_out_and_incremental_monitor_cursor(): void
+    {
+        $admin = User::create(['name'=>'Phase5 Admin','email'=>'phase5@example.test','password'=>Hash::make('secret'),'role'=>'super_admin']); $event=SmartEvent::create(['name'=>'Phase5','slug'=>'phase5','created_by'=>$admin->id]);
+        $p=SmartEventParticipant::create(['event_id'=>$event->id,'participant_number'=>'P5-1','full_name'=>'Private Guest','public_welcome_opt_out'=>true]); $raw=bin2hex(random_bytes(32)); $card=$event->cards()->create(['participant_id'=>$p->id,'card_number'=>'P5-1','token_hash'=>hash('sha256',$raw),'raw_token'=>$raw]);
+        $this->actingAs($admin)->postJson(route('smart-event.registration.register',$event),['token'=>$raw,'idempotency_key'=>'p5-1'])->assertOk(); $this->assertDatabaseCount('smart_event_welcome_jobs',0); $this->assertDatabaseCount('smart_event_registrations',1); $this->actingAs($admin)->getJson(route('smart-event.registration.monitor',$event).'?after=0')->assertOk()->assertJsonPath('data.0.participant_id',$p->id);
+    }
+}

@@ -31,8 +31,10 @@
         <i class="bx bx-check-square"></i><span>Presensi & Jurnal</span>
     </a>
     <ul class="sub-menu collapse {{ request()->routeIs('presensi_admin.*', 'admin.monitor-jurnal-mengajar') ? 'show' : '' }}" id="schoolAdminAttendance">
+        @if(auth()->user()->madrasah_id)
         <li><a href="{{ route('presensi_admin.show_detail', auth()->user()->madrasah_id) }}">Data Presensi Sekolah</a></li>
         <li><a href="{{ route('presensi_admin.kiosk_devices', ['madrasah_id' => auth()->user()->madrasah_id]) }}">Perangkat Kiosk</a></li>
+        @endif
         <li><a href="{{ route('admin.monitor-jurnal-mengajar') }}">Monitoring Jurnal Mengajar</a></li>
     </ul>
 </li>
@@ -50,8 +52,10 @@
                 ?: \Illuminate\Support\Str::slug(($schoolAdminMadrasah?->name ?? 'madrasah') . '-' . auth()->user()->madrasah_id . '-' . now()->year);
         @endphp
         <li><a href="{{ route('ppdb.lp.pendaftar', $schoolAdminPpdbSlug) }}">Pendaftar</a></li>
+        @if(auth()->user()->madrasah_id)
         <li><a href="{{ route('ppdb.lp.ppdb-settings', auth()->user()->madrasah_id) }}">Pengaturan PPDB</a></li>
         <li><a href="{{ route('ppdb.lp.edit', auth()->user()->madrasah_id) }}">Profil PPDB</a></li>
+        @endif
     </ul>
 </li>
 <li>
