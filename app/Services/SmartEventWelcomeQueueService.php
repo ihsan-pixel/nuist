@@ -85,7 +85,8 @@ class SmartEventWelcomeQueueService
         return [
             'id' => $activity->id,
             'kind' => $kind,
-            'name' => $registration?->participant->called_name,
+            'name' => $registration?->participant->full_name,
+            'greeting' => $registration?->participant->greeting_name,
             'time' => $registration?->registered_at?->copy()->setTimezone($event->timezone ?: config('app.timezone'))->format('H:i'),
         ];
     }

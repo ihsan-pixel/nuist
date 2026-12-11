@@ -42,7 +42,7 @@
         <section id="sc-active" role="status" aria-live="polite" hidden>
             <span class="se-burst" aria-hidden="true"></span>
             <p class="se-status"><i class="bx" id="sc-icon" aria-hidden="true"></i><span id="sc-status"></span></p>
-            <h2 class="se-name" id="sc-name"></h2>
+            <div><p class="se-greeting" id="sc-greeting"></p><h2 class="se-name" id="sc-name"></h2></div>
             <p class="se-meta" id="sc-meta"></p>
             <hr class="se-rule">
             <p class="se-note" id="sc-message"></p>
@@ -98,10 +98,12 @@
         $('sc-idle').hidden = false;
         $('sc-active').hidden = true;
     };
-    const present = (kind, { status, name = '', meta = '', message }, audio) => {
+    const present = (kind, { status, greeting = '', name = '', meta = '', message }, audio) => {
         $('sc-welcome').dataset.state = kind;
         $('sc-icon').className = 'bx ' + icons[kind];
         $('sc-status').textContent = status;
+        $('sc-greeting').textContent = greeting;
+        $('sc-greeting').hidden = !greeting;
         $('sc-name').textContent = name;
         $('sc-name').hidden = !name;
         $('sc-meta').textContent = meta;
@@ -116,11 +118,11 @@
 
     const showArrival = data => {
         const person = data.job.participant;
-        const name = person.called_name;
         const vip = Boolean(person.is_vip);
         present(vip ? 'vip' : 'success', {
             status: vip ? 'Selamat datang, tamu kehormatan' : 'Presensi berhasil',
-            name,
+            greeting: person.greeting_name,
+            name: person.full_name,
             meta: [person.position, person.organization].filter(Boolean).join(' · '),
             message: 'Selamat mengikuti ' + eventName + '.',
         }, data.audio);
@@ -133,6 +135,7 @@
         if (notice.kind === 'duplicate') {
             present('duplicate', {
                 status: 'Presensi sudah dilakukan',
+                greeting: notice.greeting,
                 name: notice.name,
                 message: notice.time ? 'Anda sudah tercatat hadir pukul ' + notice.time + '.' : 'Anda sudah tercatat hadir.',
             }, data.audio);
@@ -145,7 +148,6 @@
         return 4000;
     };
 
-    const wait_ = duration => new Promise(resolve => setTimeout(resolve, duration));
     const hold = duration => new Promise(resolve => setTimeout(resolve, duration));
 
     // Satu putaran selesai dulu baru putaran berikutnya, agar nama tidak saling menimpa.

@@ -11,5 +11,5 @@ use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 class SmartEventParticipantTemplateExport extends StringValueBinder implements FromArray, WithCustomValueBinder, WithHeadings, ShouldAutoSize
 {
     public function headings(): array { return ['full_name', 'organization', 'position', 'category', 'greeting_name', 'group_name', 'is_vip']; }
-    public function array(): array { return [['Nama Peserta', 'Instansi Contoh', 'Jabatan', 'Peserta', 'Nama Panggilan', 'Kelompok', '0']]; }
+    public function array(): array { return [['Nama Peserta', 'Instansi Contoh', 'Jabatan', 'Peserta', 'Yang Kami Hormati', 'Kelompok', '0']]; }
 }

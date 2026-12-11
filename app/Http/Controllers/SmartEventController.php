@@ -355,7 +355,6 @@ class SmartEventController extends Controller
         $state = $queue->state($event);
         $held = $state['paused'] || $state['mode'] === 'idle';
         $job = $held ? null : $queue->claim($event->id, $display->display_identifier);
-        $job?->participant->append(['called_name']);
 
         return response()->json(['job' => $job, 'claim_token' => $job?->claim_token, 'display' => $display->only(['id', 'name', 'mode', 'is_audio_leader']), 'state' => $state, 'audio' => $queue->audioFor($event, $display), 'notice' => $held ? null : $queue->latestNotice($event)]);
     }
@@ -432,7 +431,7 @@ class SmartEventController extends Controller
         }); */
         $duplicate = $registration->wasRecentlyCreated === false;
 
-        return response()->json(['ok' => true, 'called_name' => $registration->participant->called_name, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'organization' => $registration->participant->organization, 'position' => $registration->participant->position, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
+        return response()->json(['ok' => true, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'organization' => $registration->participant->organization, 'position' => $registration->participant->position, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
     }
 
     private function saveEvent(Request $request, SmartEvent $event): SmartEvent

@@ -209,6 +209,23 @@ class SmartEventFoundationTest extends TestCase
         $this->postJson(route('smart-event.welcome.claim', $event), [], $display)->assertForbidden();
     }
 
+    public function test_welcome_screen_data_keeps_full_name_when_greeting_is_filled(): void
+    {
+        $admin = User::create(['name' => 'Admin Sapaan', 'email' => 'sapaan@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Event Sapaan', 'slug' => 'event-sapaan', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Ahmad Muslih', 'greeting_name' => 'Yang Kami Hormati']);
+        $token = str_repeat('b', 64);
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+        $pairing = $this->actingAs($admin)->postJson(route('smart-event.displays.register', $event), ['name' => 'Layar', 'display_identifier' => 'layar-sapaan'])->json('pairing_token');
+        $claim = fn () => $this->postJson(route('smart-event.welcome.claim', $event), [], ['Authorization' => 'Bearer '.$pairing]);
+        $register = fn (string $key) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => $key])->assertOk();
+
+        $register('sapaan-1');
+        $claim()->assertJsonPath('job.participant.full_name', 'Ahmad Muslih')->assertJsonPath('job.participant.greeting_name', 'Yang Kami Hormati');
+        $register('sapaan-2');
+        $claim()->assertJsonPath('notice.name', 'Ahmad Muslih')->assertJsonPath('notice.greeting', 'Yang Kami Hormati');
+    }
+
     public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void
     {
         $admin = User::create(['name' => 'Kiosk Admin', 'email' => 'kiosk@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
