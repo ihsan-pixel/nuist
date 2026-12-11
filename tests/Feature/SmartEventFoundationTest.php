@@ -230,6 +230,7 @@ class SmartEventFoundationTest extends TestCase
     {
         $admin = User::create(['name' => 'Admin Bunyi', 'email' => 'bunyi@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
         $this->actingAs($admin)->get(route('smart-event.sound.success'))->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
+        $this->get(route('smart-event.sound.duplicate'))->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
     }
 
     public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void

@@ -1,33 +1,34 @@
-/* Bunyi notifikasi Smart Event. Nada dibuat oleh browser; presensi berhasil bisa memakai file rekaman bunyi. */
+/* Bunyi notifikasi Smart Event. Nada dibuat oleh browser; berhasil dan sudah presensi bisa memakai file rekaman bunyi. */
 window.SmartEventSound = (() => {
     const Context = window.AudioContext || window.webkitAudioContext;
     const tones = { success: [660, 880], vip: [660, 880, 1100], duplicate: [520, 520], error: [300, 220] };
     let context = null;
 
-    let sampleUrl = null;
-    let sample = null; // Rekaman bunyi berhasil yang sudah siap diputar.
+    let urls = {}; // jenis bunyi => alamat file rekaman
+    const samples = {}; // Rekaman yang sudah siap diputar.
     let loading = null;
 
-    const use = url => { sampleUrl = url; };
+    const use = files => { urls = files; };
 
     // Browser hanya mengizinkan bunyi setelah pengguna mengklik halaman.
     // Mengembalikan janji yang selesai saat rekaman bunyi siap (atau gagal dimuat).
     const unlock = () => {
         if (Context && !context) context = new Context();
         context?.resume();
-        if (context && sampleUrl && !loading) {
-            loading = fetch(sampleUrl)
+        if (context && !loading) {
+            loading = Promise.all(Object.entries(urls).map(([kind, url]) => fetch(url)
                 .then(response => response.ok ? response.arrayBuffer() : Promise.reject(new Error('Bunyi tidak ditemukan')))
                 .then(data => context.decodeAudioData(data))
-                .then(buffer => { sample = buffer; })
-                .catch(() => { loading = null; });
+                .then(buffer => { samples[kind] = buffer; })
+                .catch(() => {}))); // Bila gagal dimuat, nada biasa yang dipakai.
         }
         return loading || Promise.resolve();
     };
 
     const chime = (kind = 'success', volume = 1) => {
         if (!context) return;
-        if (sample && (kind === 'success' || kind === 'vip')) {
+        const sample = samples[kind === 'vip' ? 'success' : kind];
+        if (sample) {
             const source = context.createBufferSource();
             const gain = context.createGain();
             gain.gain.value = volume;

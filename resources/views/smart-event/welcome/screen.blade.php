@@ -221,7 +221,7 @@
         $('sc-activate').querySelector('i').className = 'bx bx-volume-full';
         $('sc-activate').querySelector('span').textContent = 'Tes bunyi';
     };
-    SmartEventSound.use({{ \Illuminate\Support\Js::from(route('smart-event.sound.success', [], false)) }});
+    SmartEventSound.use({{ \Illuminate\Support\Js::from(['success' => route('smart-event.sound.success', [], false), 'duplicate' => route('smart-event.sound.duplicate', [], false)]) }});
     $('sc-fullscreen').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     poll();
 })();
