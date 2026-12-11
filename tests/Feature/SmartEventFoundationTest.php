@@ -35,7 +35,9 @@ class SmartEventFoundationTest extends TestCase
         (require database_path('migrations/2026_12_05_000003_create_smart_event_registrations.php'))->up();
         (require database_path('migrations/2026_12_05_000004_create_smart_event_import_reports.php'))->up();
         (require database_path('migrations/2026_12_05_000005_create_smart_event_welcome_tables.php'))->up();
+        (require database_path('migrations/2026_12_05_000006_harden_smart_event_welcome_claims.php'))->up();
         (require database_path('migrations/2026_12_05_000007_add_welcome_privacy_and_display_audio_fields.php'))->up();
+        (require database_path('migrations/2026_12_05_000008_add_smart_event_participant_voice_fields.php'))->up();
     }
 
     public function test_super_admin_can_create_event_and_participant_isolated_by_event(): void
@@ -127,5 +129,120 @@ class SmartEventFoundationTest extends TestCase
         $admin = User::create(['name'=>'Phase5 Admin','email'=>'phase5@example.test','password'=>Hash::make('secret'),'role'=>'super_admin']); $event=SmartEvent::create(['name'=>'Phase5','slug'=>'phase5','created_by'=>$admin->id]);
         $p=SmartEventParticipant::create(['event_id'=>$event->id,'participant_number'=>'P5-1','full_name'=>'Private Guest','public_welcome_opt_out'=>true]); $raw=bin2hex(random_bytes(32)); $card=$event->cards()->create(['participant_id'=>$p->id,'card_number'=>'P5-1','token_hash'=>hash('sha256',$raw),'raw_token'=>$raw]);
         $this->actingAs($admin)->postJson(route('smart-event.registration.register',$event),['token'=>$raw,'idempotency_key'=>'p5-1'])->assertOk(); $this->assertDatabaseCount('smart_event_welcome_jobs',0); $this->assertDatabaseCount('smart_event_registrations',1); $this->actingAs($admin)->getJson(route('smart-event.registration.monitor',$event).'?after=0')->assertOk()->assertJsonPath('data.0.participant_id',$p->id);
+    }
+
+    public function test_screen_logos_can_be_uploaded_reordered_and_removed(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = User::create(['name' => 'Logo Admin', 'email' => 'logo@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Acara Logo', 'slug' => 'acara-logo', 'created_by' => $admin->id, 'status' => 'published']);
+        $upload = fn (array $names) => $this->actingAs($admin)->post(route('smart-event.logos.store', $event), ['logos' => array_map(fn ($name) => \Illuminate\Http\UploadedFile::fake()->createWithContent($name, base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')), $names)]);
+
+        $upload(['satu.png', 'dua.png'])->assertSessionHasNoErrors();
+        [$first, $second] = $event->refresh()->settings['screen_logos'];
+        \Illuminate\Support\Facades\Storage::disk('public')->assertExists($first);
+
+        $this->post(route('smart-event.logos.up', [$event, 1]))->assertRedirect();
+        $this->assertSame([$second, $first], $event->refresh()->settings['screen_logos']);
+        $this->get(route('smart-event.welcome.screen', $event))->assertOk()->assertSeeInOrder([$second, $first]);
+
+        $this->delete(route('smart-event.logos.destroy', [$event, 0]))->assertRedirect();
+        $this->assertSame([$first], $event->refresh()->settings['screen_logos']);
+        \Illuminate\Support\Facades\Storage::disk('public')->assertMissing($second);
+
+        $upload(array_fill(0, 8, 'penuh.png'))->assertSessionHasErrors('logos');
+        $this->actingAs(User::create(['name' => 'Bukan Panitia', 'email' => 'luar@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']))
+            ->post(route('smart-event.logos.destroy', [$event, 0]), ['_method' => 'DELETE'])->assertForbidden();
+    }
+
+    public function test_welcome_screen_pairs_and_follows_operator_controls(): void
+    {
+        $admin = User::create(['name' => 'Admin Layar', 'email' => 'layar@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Event Layar', 'slug' => 'event-layar', 'created_by' => $admin->id]);
+        $this->actingAs($admin);
+
+        $token = $this->postJson(route('smart-event.displays.register', $event), ['name' => 'Pintu', 'display_identifier' => 'layar-1'])->assertOk()->json('pairing_token');
+        $display = ['Authorization' => 'Bearer '.$token];
+        $claim = fn () => $this->postJson(route('smart-event.welcome.claim', $event), [], $display)->assertOk();
+        $operate = fn (string $action) => $this->post(route('smart-event.welcome.action', [$event, $action]))->assertRedirect();
+
+        $participant = $event->participants()->create(['full_name' => 'Tamu Satu', 'participant_number' => 'L-001']);
+        $raw = bin2hex(random_bytes(32));
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'L-001', 'token_hash' => hash('sha256', $raw), 'raw_token' => $raw]);
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $raw, 'idempotency_key' => 'layar-reg-1'])->assertSuccessful();
+
+        $operate('pause');
+        $claim()->assertJsonPath('job', null)->assertJsonPath('state.paused', true);
+        $operate('resume');
+        $operate('idle');
+        $claim()->assertJsonPath('job', null)->assertJsonPath('state.mode', 'idle');
+        $operate('resume');
+
+        $first = $claim()->assertJsonPath('job.participant.full_name', 'Tamu Satu')->assertJsonPath('audio.enabled', true);
+        $this->postJson(route('smart-event.welcome.ack', [$event, $first->json('job.id')]), ['status' => 'completed', 'claim_token' => $first->json('claim_token')], $display)->assertOk();
+        $claim()->assertJsonPath('job', null);
+
+        $register = fn (string $token, string $key) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => $key]);
+        $register($raw, 'layar-reg-2')->assertSuccessful()->assertJsonPath('duplicate', true);
+        $claim()->assertJsonPath('notice.kind', 'duplicate')->assertJsonPath('notice.name', 'Tamu Satu');
+        $register(str_repeat('0', 64), 'layar-reg-3')->assertUnprocessable();
+        $claim()->assertJsonPath('notice.kind', 'failed')->assertJsonPath('notice.name', null);
+        $operate('pause');
+        $claim()->assertJsonPath('notice', null);
+        $operate('resume');
+        $this->travel(11)->seconds();
+        $claim()->assertJsonPath('notice', null);
+
+        // Lewati atau Ulangi tanpa antrean tidak boleh mengubah mode layar.
+        $operate('skip');
+        $claim()->assertJsonPath('state.mode', 'standard');
+        $operate('replay');
+        $claim()->assertJsonPath('job.participant.full_name', 'Tamu Satu');
+
+        $operate('compact');
+        $claim()->assertJsonPath('state.mode', 'compact');
+        $operate('compact');
+        $this->post(route('smart-event.welcome.audio', $event), ['mute' => '1', 'volume' => '0.5', 'speech_rate' => '1.5']);
+        $claim()->assertJsonPath('state.mode', 'standard')->assertJsonPath('audio.enabled', false)->assertJsonPath('audio.rate', 1.5);
+
+        $this->post(route('smart-event.displays.revoke', [$event, $event->displays()->first()]));
+        $this->postJson(route('smart-event.welcome.claim', $event), [], $display)->assertForbidden();
+    }
+
+    public function test_recorded_voice_is_used_only_when_every_part_is_uploaded(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('public');
+        $admin = User::create(['name' => 'Admin Suara', 'email' => 'suara@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Event Suara', 'slug' => 'event-suara', 'created_by' => $admin->id]);
+        $other = SmartEvent::create(['name' => 'Event Lain', 'slug' => 'event-lain-suara', 'created_by' => $admin->id]);
+        $participant = $event->participants()->create(['full_name' => 'Bapak dr. Luqman Hakim, S.Pd.', 'participant_number' => 'SE-00001']);
+        $raw = bin2hex(random_bytes(32));
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $raw), 'raw_token' => $raw]);
+        $this->actingAs($admin);
+        $mp3 = fn (string $name) => \Illuminate\Http\UploadedFile::fake()->create($name, 20, 'audio/mpeg');
+        $register = fn (string $key) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $raw, 'idempotency_key' => $key])->assertSuccessful();
+
+        $this->post(route('smart-event.voice.participant', [$other, $participant]), ['audio' => $mp3('nama.mp3')])->assertNotFound();
+        $this->post(route('smart-event.voice.participant', [$event, $participant]), ['audio' => $mp3('nama.mp3')])->assertRedirect();
+        $this->post(route('smart-event.voice.participant', [$event, $participant]), ['remove' => '1'])->assertRedirect();
+        $this->assertNull($participant->fresh()->name_audio_path);
+
+        $this->post(route('smart-event.voice.bulk', $event), ['audio' => $mp3('se-00001.mp3')])->assertOk();
+        $this->postJson(route('smart-event.voice.bulk', $event), ['audio' => $mp3('tidak-ada.mp3')])->assertUnprocessable();
+        $this->postJson(route('smart-event.voice.bulk', $event), ['audio' => \Illuminate\Http\UploadedFile::fake()->create('x.exe', 5)])->assertUnprocessable();
+        $first = $register('suara-1')->assertJsonPath('called_name', 'Bapak dr. Luqman Hakim, S.Pd.');
+
+        // Pembuka belum diunggah: dibacakan browser, lalu rekaman nama tetap diputar.
+        $this->assertSame('Presensi berhasil, atas nama', $first->json('clips.0'));
+        $this->assertStringStartsWith('/storage/', $first->json('clips.1'));
+        $this->post(route('smart-event.voice.phrase', [$event, 'duplicate']), ['audio' => $mp3('pembuka.mp3')])->assertRedirect();
+        $this->assertCount(2, $register('suara-2')->json('clips'));
+        $this->get(route('smart-event.voice.index', $event))->assertOk()->assertSee('Bapak dr. Luqman Hakim');
+        $this->assertStringContainsString('SE-00001.mp3', $this->get(route('smart-event.voice.texts', $event))->streamedContent());
+
+        $csv = \Illuminate\Http\UploadedFile::fake()->createWithContent('peserta.csv', "full_name,organization\nIbu Siti Aminah,MA Uji\n");
+        $this->post(route('smart-event.participants.import.preview', $event), ['file' => $csv])->assertOk();
+        $this->post(route('smart-event.participants.import.confirm', $event))->assertRedirect();
+        $this->assertTrue($event->participants()->where('full_name', 'Ibu Siti Aminah')->exists());
     }
 }

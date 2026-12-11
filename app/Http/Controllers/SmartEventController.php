@@ -14,6 +14,7 @@ use App\Models\SmartEventImportReport;
 use App\Models\SmartEventWelcomeJob;
 use App\Models\SmartEventVipNotification;
 use App\Services\SmartEventRegistrationService;
+use App\Services\SmartEventVoiceService;
 use App\Services\SmartEventWelcomeQueueService;
 use App\Models\SmartEventDisplay;
 use App\Exports\SmartEventParticipantTemplateExport;
@@ -177,9 +178,9 @@ class SmartEventController extends Controller
         $required = ['full_name', 'organization', 'position', 'category', 'greeting_name', 'group_name', 'is_vip'];
         $missing = array_diff(['full_name'], $headers);
         if ($missing) return back()->withErrors(['file' => 'Kolom wajib tidak ditemukan: full_name.']);
-        $preview = $rows->skip(1)->values()->map(function ($row, $index) use ($headers) {
+        $preview = $rows->skip(1)->values()->map(function ($row, $index) use ($headers, $required) {
             $data = []; foreach ($headers as $i => $header) $data[$header] = trim((string) ($row[$i] ?? ''));
-            $data['_row'] = $index + 2; $data['_error'] = $data['full_name'] === '' ? 'Nama wajib diisi.' : null; return $data;
+            $data += array_fill_keys($required, ''); $data['_row'] = $index + 2; $data['_error'] = $data['full_name'] === '' ? 'Nama wajib diisi.' : null; return $data;
         })->values();
         $request->session()->put('smart_event_import.'.$event->id, $preview->all());
         return view('smart-event.participants.import-preview', compact('event', 'preview'));
@@ -303,7 +304,7 @@ class SmartEventController extends Controller
         $this->ensure($request, $event, 'participants.manage');
         $query = $event->participants()->with(['category', 'card', 'registration']);
         if ($request->filled('q')) $query->where(function ($q) use ($request) { $term = '%'.$request->string('q').'%'; $q->where('full_name', 'like', $term)->orWhere('participant_number', 'like', $term)->orWhere('organization', 'like', $term); });
-        return view('smart-event.registration.desk', ['event' => $event, 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
+        return view('smart-event.registration.desk', ['event' => $event, 'welcome' => app(SmartEventWelcomeQueueService::class)->state($event), 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
     }
 
     public function registrationMonitor(Request $request, SmartEvent $event)
@@ -342,7 +343,17 @@ class SmartEventController extends Controller
     { $this->ensure($request,$event,'display.manage'); abort_unless($display->event_id===$event->id,404); $display->update(['is_active'=>false,'access_token_hash'=>hash('sha256',bin2hex(random_bytes(32)))]); $this->log($event,'display.revoked',['display_id'=>$display->id]); return back(); }
 
     public function displayClaim(Request $request, SmartEvent $event)
-    { $display=$this->displayFromToken($request,$event); $job=app(SmartEventWelcomeQueueService::class)->claim($event->id,$display->display_identifier); return response()->json(['job'=>$job,'claim_token'=>$job?->claim_token,'display'=>$display->only(['id','name','mode','is_audio_leader'])]); }
+    {
+        $display = $this->displayFromToken($request, $event);
+        $queue = app(SmartEventWelcomeQueueService::class);
+        $state = $queue->state($event);
+        $held = $state['paused'] || $state['mode'] === 'idle';
+        $job = $held ? null : $queue->claim($event->id, $display->display_identifier);
+        $job?->participant->append(['called_name']);
+        $clips = $job ? app(SmartEventVoiceService::class)->clips($event, $job->participant->is_vip ? 'vip' : 'success', $job->participant) : [];
+
+        return response()->json(['job' => $job, 'claim_token' => $job?->claim_token, 'display' => $display->only(['id', 'name', 'mode', 'is_audio_leader']), 'state' => $state, 'clips' => $clips, 'audio' => $queue->audioFor($event, $display), 'notice' => $held ? null : $queue->latestNotice($event)]);
+    }
 
     public function displayAcknowledge(Request $request, SmartEvent $event, SmartEventWelcomeJob $job)
     { $display=$this->displayFromToken($request,$event); $data=$request->validate(['status'=>'required|in:completed,skipped,failed','claim_token'=>'required|string|size:64','reason'=>'nullable|string|max:500']); $updated=app(SmartEventWelcomeQueueService::class)->acknowledge($job,$data['status'],$display->display_identifier,$data['claim_token'],$data['reason']??null); return response()->json(['ok'=>true,'job'=>$updated]); }
@@ -353,8 +364,17 @@ class SmartEventController extends Controller
     public function displayRotate(Request $request, SmartEvent $event, SmartEventDisplay $display) { $this->ensure($request,$event,'display.manage'); abort_unless($display->event_id===$event->id,404); $token=bin2hex(random_bytes(32)); $display->update(['access_token_hash'=>hash('sha256',$token)]); $this->log($event,'display.token_rotated',['display_id'=>$display->id]); return response()->json(['pairing_token'=>$token]); }
     public function displayAudio(Request $request, SmartEvent $event, SmartEventDisplay $display) { $this->ensure($request,$event,'display.manage'); abort_unless($display->event_id===$event->id,404); $data=$request->validate(['is_audio_leader'=>'required|boolean','volume'=>'nullable|integer|min:0|max:100','is_muted'=>'nullable|boolean']); if($data['is_audio_leader']) $event->displays()->whereKeyNot($display->id)->update(['is_audio_leader'=>false]); $display->update($data); $this->log($event,'display.audio_updated',['display_id'=>$display->id,'leader'=>$data['is_audio_leader']]); return back(); }
     public function attendance(Request $request, SmartEvent $event) { $this->ensure($request,$event,'participants.manage'); $total=$event->participants()->count();$arrived=$event->registrations()->count();$stats=['total'=>$total,'arrived'=>$arrived,'pending'=>max(0,$total-$arrived),'percentage'=>$total?round($arrived/$total*100,1):0,'vip_arrived'=>$event->registrations()->whereHas('participant',fn($q)=>$q->where('is_vip',true))->count(),'vip_pending'=>$event->participants()->where('is_vip',true)->whereDoesntHave('registration')->count()];$recent=$event->registrations()->with('participant')->latest('registered_at')->limit(20)->get();$queue=$event->welcomeJobs()->whereIn('status',['pending','playing'])->count();$displays=$event->displays()->latest()->get();return view('smart-event.attendance.index',compact('event','stats','recent','queue','displays'));}
-    public function welcomeController(Request $request, SmartEvent $event) { $this->ensure($request,$event,'display.manage'); $queue=$event->welcomeJobs()->with('participant')->whereIn('status',['pending','playing'])->orderByDesc('priority')->orderBy('id')->get(); $displays=$event->displays()->latest()->get(); return view('smart-event.welcome.controller',compact('event','queue','displays')); }
-    public function welcomeAction(Request $request, SmartEvent $event, string $action) { $this->ensure($request,$event,'display.manage'); abort_unless(in_array($action,['pause','resume','skip','replay','idle','compact'],true),404); $job=$event->welcomeJobs()->where('status','playing')->latest('claimed_at')->first(); if($action==='pause'||$action==='resume') $event->update(['settings'=>array_merge($event->settings?:[],['welcome_paused'=>$action==='pause'])]); elseif($job&&$action==='skip') $job->update(['status'=>'skipped','completed_at'=>now()]); elseif($job&&$action==='replay') $job->update(['status'=>'pending','claimed_at'=>null,'claimed_by_display'=>null,'claim_token_hash'=>null]); else $event->update(['settings'=>array_merge($event->settings?:[],['welcome_mode'=>$action])]); $this->log($event,'welcome.operator_'.$action,['job_id'=>$job?->id]); return back(); }
+    public function welcomeController(Request $request, SmartEvent $event) { $this->ensure($request,$event,'display.manage'); $queue=$event->welcomeJobs()->with('participant')->whereIn('status',['pending','playing'])->orderByDesc('priority')->orderBy('id')->get(); $displays=$event->displays()->where('is_active',true)->latest()->get(); $state=app(SmartEventWelcomeQueueService::class)->state($event); return view('smart-event.welcome.controller',compact('event','queue','displays','state')); }
+    public function welcomeAction(Request $request, SmartEvent $event, string $action)
+    {
+        $this->ensure($request, $event, 'display.manage');
+        abort_unless(in_array($action, ['pause', 'resume', 'skip', 'replay', 'idle', 'compact'], true), 404);
+        $job = app(SmartEventWelcomeQueueService::class)->operate($event, $action);
+        $this->log($event, 'welcome.operator_'.$action, ['job_id' => $job?->id]);
+
+        return back();
+    }
+
     public function welcomeAudioSettings(Request $request, SmartEvent $event) { $this->ensure($request,$event,'display.manage'); $data=$request->validate(['mute'=>'nullable|boolean','volume'=>'nullable|numeric|min:0|max:1','speech_rate'=>'nullable|numeric|min:.5|max:2']); $event->update(['settings'=>array_merge($event->settings?:[],['welcome_audio'=>['mute'=>$request->boolean('mute'),'volume'=>(float)($data['volume']??1),'speech_rate'=>(float)($data['speech_rate']??1)]])]); $this->log($event,'welcome.audio_settings_updated'); return back(); }
     public function vipProtocol(Request $request, SmartEvent $event) { $this->ensure($request,$event,'protocol.manage'); $items=$event->participants()->where('is_vip',true)->with(['registration','category'])->get()->map(function($p)use($event){$protocol=\App\Models\SmartEventVipProtocol::firstOrCreate(['event_id'=>$event->id,'participant_id'=>$p->id]);return compact('p','protocol');}); $notifications=SmartEventVipNotification::where('event_id',$event->id)->with('participant')->latest()->get(); return view('smart-event.vip.index',compact('event','items','notifications')); }
     public function vipUpdate(Request $request, SmartEvent $event, \App\Models\SmartEventVipProtocol $protocol) { $this->ensure($request,$event,'protocol.manage'); abort_unless($protocol->event_id===$event->id,404); $data=$request->validate(['status'=>'required|in:not_arrived,arrived,awaiting_escort,escorting,completed','internal_notes'=>'nullable|string|max:2000']); $protocol->update($data); $this->log($event,'vip.protocol_updated',['participant_id'=>$protocol->participant_id,'status'=>$data['status']]); return back(); }
@@ -381,7 +401,18 @@ class SmartEventController extends Controller
     {
         $this->ensure($request, $event, 'participants.manage');
         $data = $request->validate(['token' => 'required|string|size:64', 'idempotency_key' => 'required|string|max:80', 'device_identifier' => 'nullable|string|max:120', 'distributed' => 'nullable|boolean']);
-        $registration = app(SmartEventRegistrationService::class)->register($request, $event, $data);
+        $welcome = app(SmartEventWelcomeQueueService::class);
+        try {
+            $registration = app(SmartEventRegistrationService::class)->register($request, $event, $data);
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            if ($exception->getStatusCode() === 422) {
+                $welcome->notice($event, 'failed');
+            }
+            throw $exception;
+        }
+        if (! $registration->wasRecentlyCreated && ! $registration->participant->public_welcome_opt_out) {
+            $welcome->notice($event, 'duplicate', $registration);
+        }
         /*
         $registration = DB::transaction(function () use ($request, $event, $data) {
             $event = SmartEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
@@ -394,7 +425,10 @@ class SmartEventController extends Controller
             $registration = $event->registrations()->create(['participant_id' => $participant->id, 'card_id' => $card->id, 'registered_at' => now(), 'distributed_at' => $distributed ? now() : null, 'registered_by' => $request->user()->id, 'device_identifier' => $data['device_identifier'] ?? null, 'method' => 'qr', 'status' => $distributed ? 'distributed' : 'registered', 'idempotency_key' => $data['idempotency_key'], 'metadata' => ['client_ip_hash' => hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'))]]);
             $card->update($distributed ? ['status' => 'distributed', 'distributed_at' => now()] : []); $this->log($event, 'registration.recorded', ['participant_id' => $participant->id, 'registration_id' => $registration->id]); return $registration;
         }); */
-        return response()->json(['ok' => true, 'duplicate' => $registration->wasRecentlyCreated === false, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
+        $duplicate = $registration->wasRecentlyCreated === false;
+        $clips = app(SmartEventVoiceService::class)->clips($event, $duplicate ? 'duplicate' : ($registration->participant->is_vip ? 'vip' : 'success'), $registration->participant);
+
+        return response()->json(['ok' => true, 'called_name' => $registration->participant->called_name, 'clips' => $clips, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
     }
 
     private function saveEvent(Request $request, SmartEvent $event): SmartEvent

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\SmartEventController;
+use App\Http\Controllers\SmartEventVoiceController;
 use App\Http\Middleware\SmartEventAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -38,6 +39,14 @@ $registerSmartEventRoutes = function () {
         Route::get('/events/{event}/welcome/controller', [SmartEventController::class, 'welcomeController'])->name('welcome.controller');
         Route::post('/events/{event}/welcome/action/{action}', [SmartEventController::class, 'welcomeAction'])->name('welcome.action');
         Route::post('/events/{event}/welcome/audio', [SmartEventController::class, 'welcomeAudioSettings'])->name('welcome.audio');
+        Route::get('/events/{event}/voice', [SmartEventVoiceController::class, 'index'])->name('voice.index');
+        Route::get('/events/{event}/voice/texts.csv', [SmartEventVoiceController::class, 'texts'])->name('voice.texts');
+        Route::post('/events/{event}/voice/bulk', [SmartEventVoiceController::class, 'bulk'])->name('voice.bulk');
+        Route::post('/events/{event}/voice/phrase/{kind}', [SmartEventVoiceController::class, 'phrase'])->name('voice.phrase');
+        Route::post('/events/{event}/voice/participants/{participant}', [SmartEventVoiceController::class, 'participant'])->name('voice.participant');
+        Route::post('/events/{event}/logos', [\App\Http\Controllers\SmartEventLogoController::class, 'store'])->name('logos.store');
+        Route::delete('/events/{event}/logos/{index}', [\App\Http\Controllers\SmartEventLogoController::class, 'destroy'])->whereNumber('index')->name('logos.destroy');
+        Route::post('/events/{event}/logos/{index}/up', [\App\Http\Controllers\SmartEventLogoController::class, 'moveUp'])->whereNumber('index')->name('logos.up');
         Route::get('/events/{event}/vip-protocol', [SmartEventController::class, 'vipProtocol'])->name('vip.index');
         Route::patch('/events/{event}/vip-protocol/{protocol}', [SmartEventController::class, 'vipUpdate'])->name('vip.update');
         Route::post('/events/{event}/vip-notifications/{notification}/ack', [SmartEventController::class, 'vipAcknowledge'])->name('vip.notification.ack');
