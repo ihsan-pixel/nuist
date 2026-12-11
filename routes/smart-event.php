@@ -7,6 +7,8 @@ use Illuminate\Support\Facades\Route;
 $registerSmartEventRoutes = function () {
     Route::middleware(['auth', SmartEventAccess::class])->group(function () {
         Route::get('/', [SmartEventController::class, 'dashboard'])->name('dashboard');
+        // Dilayani lewat route agar tidak perlu menyalin file ke folder publik di server.
+        Route::get('/sounds/success.mp3', fn () => response()->file(resource_path('audio/smart-event-success.mp3'), ['Content-Type' => 'audio/mpeg']))->name('sound.success');
         Route::get('/events', [SmartEventController::class, 'index'])->name('events.index');
         Route::get('/events/create', [SmartEventController::class, 'create'])->name('events.create');
         Route::post('/events', [SmartEventController::class, 'store'])->name('events.store');

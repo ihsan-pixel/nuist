@@ -19,6 +19,7 @@
             <span class="se-dust" style="--x:{{ ($i * 47) % 100 }}%;--size:{{ 3 + $i % 4 }}px;--time:{{ 16 + ($i * 7) % 17 }}s;--delay:-{{ ($i * 13) % 29 }}s"></span>
         @endforeach
     </div>
+    <div class="se-pyar" id="sc-pyar" aria-hidden="true"></div>
     <header class="se-top">
         <div class="se-logos">
             @forelse($logos as $path)
@@ -93,6 +94,37 @@
     const icons = { success: 'bx-check', vip: 'bx-star', duplicate: 'bx-time-five', failed: 'bx-x' };
     const sounds = { success: 'success', vip: 'vip', duplicate: 'duplicate', failed: 'error' };
 
+    // Efek "pyar": kilatan cahaya dan percikan yang menyebar dari tengah layar.
+    const pyar = () => {
+        const layer = $('sc-pyar');
+        layer.textContent = '';
+        if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const flash = document.createElement('span');
+        flash.className = 'se-flash';
+        layer.appendChild(flash);
+        const tone = getComputedStyle($('sc-welcome')).getPropertyValue('--tone').trim();
+        const colors = ['#f6dc8f', '#d4b25f', '#ffffff', tone];
+        const reach = Math.hypot(innerWidth, innerHeight) / 2;
+        for (let i = 0; i < 110; i++) {
+            const piece = document.createElement('i');
+            const angle = Math.random() * Math.PI * 2;
+            const distance = reach * (0.35 + Math.random() * 0.65);
+            const x = Math.cos(angle) * distance;
+            const y = Math.sin(angle) * distance;
+            const size = Math.max(6, innerHeight * (0.008 + Math.random() * 0.016));
+            piece.className = i % 3 === 0 ? 'se-star' : (i % 3 === 1 ? 'se-dot' : 'se-ribbon');
+            piece.style.width = size + 'px';
+            piece.style.height = (piece.className === 'se-ribbon' ? size * 0.4 : size) + 'px';
+            piece.style.background = colors[i % colors.length];
+            layer.appendChild(piece);
+            piece.animate([
+                { transform: 'translate(-50%,-50%) scale(.2) rotate(0deg)', opacity: 1 },
+                { transform: `translate(${x}px,${y}px) scale(1.2) rotate(${Math.random() * 540}deg)`, opacity: 1, offset: 0.55 },
+                { transform: `translate(${x * 1.1}px,${y * 1.1 + innerHeight * 0.14}px) scale(.5) rotate(${Math.random() * 900}deg)`, opacity: 0 },
+            ], { duration: 1500 + Math.random() * 900, easing: 'cubic-bezier(.12,.8,.3,1)', fill: 'forwards' }).onfinish = () => piece.remove();
+        }
+    };
+
     const idle = () => {
         $('sc-welcome').dataset.state = 'idle';
         $('sc-idle').hidden = false;
@@ -114,6 +146,8 @@
         void $('sc-active').offsetWidth;
         $('sc-active').hidden = false;
         if (soundReady && audio.enabled) SmartEventSound.chime(sounds[kind], audio.volume);
+        if (kind === 'failed') $('sc-pyar').textContent = '';
+        else pyar();
     };
 
     const showArrival = data => {
@@ -183,11 +217,11 @@
 
     $('sc-activate').onclick = () => {
         soundReady = true;
-        SmartEventSound.unlock();
-        SmartEventSound.chime('success');
+        SmartEventSound.unlock().then(() => SmartEventSound.chime('success'));
         $('sc-activate').querySelector('i').className = 'bx bx-volume-full';
         $('sc-activate').querySelector('span').textContent = 'Tes bunyi';
     };
+    SmartEventSound.use({{ \Illuminate\Support\Js::from(route('smart-event.sound.success', [], false)) }});
     $('sc-fullscreen').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     poll();
 })();
