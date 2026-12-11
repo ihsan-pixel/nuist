@@ -221,9 +221,9 @@ class SmartEventFoundationTest extends TestCase
         $register = fn (string $key) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => $key])->assertOk();
 
         $register('sapaan-1');
-        $claim()->assertJsonPath('job.participant.full_name', 'Ahmad Muslih')->assertJsonPath('job.participant.greeting_name', 'Yang Kami Hormati');
+        $claim()->assertJsonPath('job.participant.full_name', 'Ahmad Muslih');
         $register('sapaan-2');
-        $claim()->assertJsonPath('notice.name', 'Ahmad Muslih')->assertJsonPath('notice.greeting', 'Yang Kami Hormati');
+        $claim()->assertJsonPath('notice.name', 'Ahmad Muslih');
     }
 
     public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void

@@ -121,7 +121,7 @@
         const vip = Boolean(person.is_vip);
         present(vip ? 'vip' : 'success', {
             status: vip ? 'Selamat datang, tamu kehormatan' : 'Presensi berhasil',
-            greeting: person.greeting_name,
+            greeting: vip ? '' : 'Selamat Datang',
             name: person.full_name,
             meta: [person.position, person.organization].filter(Boolean).join(' · '),
             message: 'Selamat mengikuti ' + eventName + '.',
@@ -135,7 +135,7 @@
         if (notice.kind === 'duplicate') {
             present('duplicate', {
                 status: 'Presensi sudah dilakukan',
-                greeting: notice.greeting,
+                greeting: 'Selamat Datang',
                 name: notice.name,
                 message: notice.time ? 'Anda sudah tercatat hadir pukul ' + notice.time + '.' : 'Anda sudah tercatat hadir.',
             }, data.audio);
