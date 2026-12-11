@@ -233,6 +233,29 @@ class SmartEventFoundationTest extends TestCase
         $this->get(route('smart-event.sound.duplicate'))->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
     }
 
+    public function test_deleting_an_event_archives_it_and_keeps_its_data(): void
+    {
+        $admin = User::create(['name' => 'Admin Arsip', 'email' => 'arsip@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $other = User::create(['name' => 'Bukan Super', 'email' => 'arsip-lain@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Event Hapus', 'slug' => 'event-hapus', 'status' => 'ongoing', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Tetap Ada']);
+        $token = str_repeat('c', 64);
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+
+        $this->actingAs($other)->delete(route('smart-event.events.destroy', $event))->assertForbidden();
+        $this->actingAs($admin)->delete(route('smart-event.events.destroy', $event))->assertRedirect(route('smart-event.events.index'));
+        $this->assertSame('archived', $event->fresh()->status);
+        $this->assertSame(1, $event->participants()->count());
+        $this->get(route('smart-event.events.index'))->assertOk()->assertSee('Lihat arsip (1)')->assertDontSee(route('smart-event.events.show', $event));
+        $this->get(route('smart-event.dashboard'))->assertOk()->assertDontSee(route('smart-event.events.show', $event));
+        $this->get(route('smart-event.events.index', ['status' => 'archived']))->assertOk()->assertSee('Pulihkan');
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => 'arsip-1'])->assertUnprocessable();
+
+        $this->post(route('smart-event.events.restore', $event))->assertRedirect(route('smart-event.events.show', $event));
+        $this->assertSame('ongoing', $event->fresh()->status);
+        $this->get(route('smart-event.events.show', $event))->assertOk()->assertSee('Hapus');
+    }
+
     public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void
     {
         $admin = User::create(['name' => 'Kiosk Admin', 'email' => 'kiosk@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);

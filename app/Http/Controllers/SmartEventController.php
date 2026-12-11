@@ -35,7 +35,7 @@ class SmartEventController extends Controller
 
     public function dashboard(Request $request)
     {
-        $events = $this->visibleEvents($request)->withCount(['participants', 'categories', 'cards'])->orderByDesc('start_at')->get();
+        $events = $this->visibleEvents($request)->where('status', '!=', 'archived')->withCount(['participants', 'categories', 'cards'])->orderByDesc('start_at')->get();
         $active = $events->first(fn ($event) => in_array($event->status, ['published', 'ongoing'], true));
 
         return view('smart-event.dashboard', compact('events', 'active'));
@@ -44,10 +44,11 @@ class SmartEventController extends Controller
     public function index(Request $request)
     {
         $query = $this->visibleEvents($request)->withCount(['participants', 'cards']);
-        if ($request->filled('status')) $query->where('status', $request->string('status'));
+        // Event yang dihapus (arsip) hanya tampil bila dipilih.
+        $request->filled('status') ? $query->where('status', $request->string('status')) : $query->where('status', '!=', 'archived');
         if ($request->filled('q')) $query->where(function ($q) use ($request) { $q->where('name', 'like', '%'.$request->string('q').'%')->orWhere('organizer', 'like', '%'.$request->string('q').'%'); });
 
-        return view('smart-event.events.index', ['events' => $query->orderByDesc('start_at')->paginate(15)->withQueryString()]);
+        return view('smart-event.events.index', ['events' => $query->orderByDesc('start_at')->paginate(15)->withQueryString(), 'archivedCount' => $this->visibleEvents($request)->where('status', 'archived')->count()]);
     }
 
     public function create(Request $request) { abort_unless($request->user()->role === 'super_admin', 403); return view('smart-event.events.form', ['event' => new SmartEvent]); }
@@ -85,9 +86,34 @@ class SmartEventController extends Controller
         $this->ensure($request, $event, self::PERMISSION_ADMIN);
         abort_unless(in_array($status, ['published', 'ongoing', 'completed', 'archived'], true), 404);
         abort_if($event->status === 'archived', 422, 'Event yang sudah diarsipkan tidak dapat diubah.');
-        $event->update(['status' => $status]);
+        if ($status === 'archived') $this->archive($event); else $event->update(['status' => $status]);
         $this->log($event, 'event.status_changed', ['from' => $event->getOriginal('status'), 'to' => $status]);
         return back()->with('success', 'Status event diperbarui.');
+    }
+
+    /** "Hapus" event: dipindahkan ke arsip, seluruh datanya tetap tersimpan. */
+    public function destroy(Request $request, SmartEvent $event)
+    {
+        abort_unless($request->user()->role === 'super_admin', 403);
+        if ($event->status !== 'archived') {
+            $this->archive($event);
+            $this->log($event, 'event.archived');
+        }
+
+        return redirect()->route('smart-event.events.index')->with('success', 'Event "'.$event->name.'" dihapus dari daftar aktif. Datanya tersimpan di Arsip.');
+    }
+
+    public function restore(Request $request, SmartEvent $event)
+    {
+        abort_unless($request->user()->role === 'super_admin', 403);
+        abort_unless($event->status === 'archived', 422, 'Event ini tidak berada di arsip.');
+        $settings = $event->settings ?: [];
+        $status = $settings['archived_from'] ?? 'draft';
+        unset($settings['archived_from']);
+        $event->update(['status' => $status, 'settings' => $settings]);
+        $this->log($event, 'event.restored', ['to' => $status]);
+
+        return redirect()->route('smart-event.events.show', $event)->with('success', 'Event dipulihkan dari arsip.');
     }
 
     public function participants(Request $request, SmartEvent $event)
@@ -449,6 +475,12 @@ class SmartEventController extends Controller
     {
         $data = $request->validate(['full_name' => 'required|string|max:255', 'greeting_name' => 'nullable|string|max:255', 'organization' => 'nullable|string|max:255', 'position' => 'nullable|string|max:255', 'category_id' => ['nullable', 'integer', Rule::exists('smart_event_categories', 'id')->where('event_id', $event->id)], 'group_name' => 'nullable|string|max:255', 'is_vip' => 'nullable|boolean', 'is_active' => 'nullable|boolean']);
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); $data['participant_number'] ??= $participant->participant_number ?: 'SE-'.str_pad((string) (((int) $event->participants()->max('id')) + 1), 5, '0', STR_PAD_LEFT); $data['is_vip'] = $request->boolean('is_vip'); $data['is_active'] = $request->boolean('is_active', true); $participant->fill($data); $participant->event_id = $event->id; $participant->save(); $this->log($event, $participant->wasRecentlyCreated ? 'participant.created' : 'participant.updated', ['participant_id' => $participant->id]); return $participant;
+    }
+
+    private function archive(SmartEvent $event): void
+    {
+        // Status semula disimpan agar bisa dikembalikan saat dipulihkan.
+        $event->update(['status' => 'archived', 'settings' => array_merge($event->settings ?: [], ['archived_from' => $event->status])]);
     }
 
     private function visibleEvents(Request $request) { return SmartEvent::query()->where(function ($q) use ($request) { if ($request->user()->role !== 'super_admin') $q->whereHas('memberships', fn ($m) => $m->where('user_id', $request->user()->id)->where('is_active', true)); }); }

@@ -12,6 +12,7 @@
         @elseif($event->status === 'completed')<form method="post" action="{{ route('smart-event.events.status', [$event, 'archived']) }}">@csrf<button class="btn btn-outline-secondary">Arsipkan event</button></form>@endif
         <form method="post" action="{{ route('smart-event.cards.generate', $event) }}">@csrf<button class="btn btn-outline-secondary">Buat kartu yang belum ada</button></form>
         <a class="btn btn-outline-secondary" href="{{ route('smart-event.events.edit', $event) }}">Edit</a>
+        @include('smart-event.events._archive-actions')
     </div>
 </header>
 
