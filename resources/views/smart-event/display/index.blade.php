@@ -49,7 +49,7 @@
 
 <section class="se-surface">
     <div class="table-responsive"><table class="table align-middle">
-        <thead><tr><th>Display</th><th>Lokasi</th><th>Status</th><th>Suara</th><th class="text-end">Aksi</th></tr></thead>
+        <thead><tr><th>Display</th><th>Lokasi</th><th>Status</th><th>Bunyi</th><th class="text-end">Aksi</th></tr></thead>
         <tbody>
         @forelse($displays as $display)
             @php($online = $display->is_active && $display->last_seen_at && $display->last_seen_at->gt(now()->subMinutes(2)))
@@ -57,11 +57,11 @@
                 <td class="fw-semibold">{{ $display->name }}</td>
                 <td>{{ $display->location ?: '—' }}</td>
                 <td><span class="badge {{ $online ? 'bg-success' : 'bg-secondary' }}">{{ ! $display->is_active ? 'Dicabut' : ($online ? 'Online' : 'Offline') }}</span></td>
-                <td>{{ $display->is_audio_leader ? 'Sumber suara' : '—' }}</td>
+                <td>{{ $display->is_audio_leader ? 'Sumber bunyi' : '—' }}</td>
                 <td class="text-end">
                     @if($display->is_active)
                         <div class="d-inline-flex flex-wrap justify-content-end gap-1">
-                            @unless($display->is_audio_leader)<form method="post" action="{{ route('smart-event.displays.audio', [$event, $display]) }}">@csrf<input type="hidden" name="is_audio_leader" value="1"><button class="btn btn-sm btn-outline-secondary">Jadikan sumber suara</button></form>@endunless
+                            @unless($display->is_audio_leader)<form method="post" action="{{ route('smart-event.displays.audio', [$event, $display]) }}">@csrf<input type="hidden" name="is_audio_leader" value="1"><button class="btn btn-sm btn-outline-secondary">Jadikan sumber bunyi</button></form>@endunless
                             <button class="btn btn-sm btn-outline-secondary" type="button" data-rotate="{{ route('smart-event.displays.rotate', [$event, $display], false) }}">Link baru</button>
                             <form method="post" action="{{ route('smart-event.displays.revoke', [$event, $display]) }}">@csrf<button class="btn btn-sm btn-outline-danger">Cabut akses</button></form>
                         </div>

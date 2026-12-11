@@ -86,7 +86,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
         <div class="sk-state" id="sk-state"><b>{{ $event->location_name ?: ($event->organizer ?: 'NUIST Smart Event') }}</b><span id="sk-online">Terhubung</span></div>
         <div class="sk-tools">
             <button type="button" id="sk-camera"><i class="bx bx-refresh" aria-hidden="true"></i><span>Kamera</span></button>
-            <button type="button" id="sk-sound"><i class="bx bx-bell" aria-hidden="true"></i><span>Nada</span></button>
+            <button type="button" id="sk-sound"><i class="bx bx-bell" aria-hidden="true"></i><span>Bunyi</span></button>
             <button type="button" id="sk-full"><i class="bx bx-fullscreen" aria-hidden="true"></i><span>Penuh</span></button>
         </div>
     </footer>
@@ -115,26 +115,21 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
 (() => {
     const $ = id => document.getElementById(id);
     const registerUrl = {{ \Illuminate\Support\Js::from(route('smart-event.registration.register', $event, false)) }};
-    const failedClips = {{ \Illuminate\Support\Js::from($failedClips) }};
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const video = $('sk-video');
     const readQr = window.seQrReader(video);
     const defaultHint = $('sk-hint').textContent;
     // 'user' = kamera depan, agar peserta melihat layar saat menunjukkan kartu.
     let facing = localStorage.getItem('se-kiosk-camera') || 'user';
-    // chime: nada saja (nama dibacakan layar sambutan). voice: HP ikut membacakan nama. off: senyap.
-    let sound = localStorage.getItem('se-kiosk-sound') || 'chime';
+    let sound = localStorage.getItem('se-kiosk-sound') === 'off' ? 'off' : 'chime';
     let stream = null, timer = null, busy = false, last = '', lastAt = 0, closing = null, wakeLock = null;
 
-    const sounds = { chime: ['bx-bell', 'Nada'], voice: ['bx-volume-full', 'Suara'], off: ['bx-volume-mute', 'Senyap'] };
+    const sounds = { chime: ['bx-bell', 'Bunyi'], off: ['bx-volume-mute', 'Senyap'] };
     const paintSound = () => {
         $('sk-sound').querySelector('i').className = 'bx ' + sounds[sound][0];
         $('sk-sound').querySelector('span').textContent = sounds[sound][1];
     };
-    const play = (kind, text, clips) => {
-        if (sound === 'voice') SmartEventSound.announce(kind, text, { clips });
-        else if (sound === 'chime') SmartEventSound.chime(kind);
-    };
+    const play = kind => { if (sound === 'chime') SmartEventSound.chime(kind); };
 
     const icons = { success: 'bx-check', vip: 'bx-star', duplicate: 'bx-time-five', error: 'bx-x', wait: 'bx-loader-alt bx-spin' };
     const show = (kind, status, name, meta, note, duration) => {
@@ -177,22 +172,22 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
             }
             const data = await response.json();
             if (!response.ok) {
-                play('error', 'Presensi gagal. ' + (data.message || ''), failedClips);
+                play('error');
                 return show('error', 'Presensi belum berhasil', '', data.message || 'QR kartu tidak dikenali.', 'Silakan menuju meja registrasi.', 4000);
             }
             const kind = data.duplicate ? 'duplicate' : (data.vip ? 'vip' : 'success');
             const meta = [data.position, data.organization].filter(Boolean).join(' · ');
             const texts = {
-                success: ['Presensi berhasil', 'Selamat mengikuti acara.', 'Presensi berhasil, atas nama '],
-                vip: ['Selamat datang, tamu kehormatan', 'Selamat mengikuti acara.', 'Selamat datang, tamu kehormatan, '],
-                duplicate: ['Sudah presensi', 'Anda sudah tercatat hadir.', 'Presensi sudah dilakukan, atas nama '],
+                success: ['Presensi berhasil', 'Selamat mengikuti acara.'],
+                vip: ['Selamat datang, tamu kehormatan', 'Selamat mengikuti acara.'],
+                duplicate: ['Sudah presensi', 'Anda sudah tercatat hadir.'],
             }[kind];
             show(kind, texts[0], data.name, meta, texts[1], kind === 'vip' ? 4500 : 3000);
-            play(kind, texts[2] + data.called_name, data.clips);
+            play(kind);
             navigator.vibrate?.(data.duplicate ? [80, 50, 80] : 120);
         } catch (error) {
             retryLater();
-            play('error', 'Presensi gagal. Periksa koneksi.', []);
+            play('error');
             show('error', 'Koneksi bermasalah', '', '', 'Presensi belum tercatat. Tunjukkan kartu lagi.', 3500);
         } finally {
             clearTimeout(limit);
@@ -261,11 +256,11 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
         start();
     };
     $('sk-sound').onclick = () => {
-        sound = { chime: 'voice', voice: 'off', off: 'chime' }[sound];
+        sound = sound === 'chime' ? 'off' : 'chime';
         localStorage.setItem('se-kiosk-sound', sound);
         paintSound();
         SmartEventSound.unlock();
-        play('success', 'Suara aktif', []);
+        play('success');
     };
     $('sk-full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
     $('sk-result').onclick = () => { if (!busy) $('sk-result').hidden = true; };

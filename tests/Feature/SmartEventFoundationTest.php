@@ -202,48 +202,11 @@ class SmartEventFoundationTest extends TestCase
         $operate('compact');
         $claim()->assertJsonPath('state.mode', 'compact');
         $operate('compact');
-        $this->post(route('smart-event.welcome.audio', $event), ['mute' => '1', 'volume' => '0.5', 'speech_rate' => '1.5']);
-        $claim()->assertJsonPath('state.mode', 'standard')->assertJsonPath('audio.enabled', false)->assertJsonPath('audio.rate', 1.5);
+        $this->post(route('smart-event.welcome.audio', $event), ['mute' => '1', 'volume' => '0.5']);
+        $claim()->assertJsonPath('state.mode', 'standard')->assertJsonPath('audio.enabled', false);
 
         $this->post(route('smart-event.displays.revoke', [$event, $event->displays()->first()]));
         $this->postJson(route('smart-event.welcome.claim', $event), [], $display)->assertForbidden();
-    }
-
-    public function test_recorded_voice_is_used_only_when_every_part_is_uploaded(): void
-    {
-        \Illuminate\Support\Facades\Storage::fake('public');
-        $admin = User::create(['name' => 'Admin Suara', 'email' => 'suara@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
-        $event = SmartEvent::create(['name' => 'Event Suara', 'slug' => 'event-suara', 'created_by' => $admin->id]);
-        $other = SmartEvent::create(['name' => 'Event Lain', 'slug' => 'event-lain-suara', 'created_by' => $admin->id]);
-        $participant = $event->participants()->create(['full_name' => 'Bapak dr. Luqman Hakim, S.Pd.', 'participant_number' => 'SE-00001']);
-        $raw = bin2hex(random_bytes(32));
-        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $raw), 'raw_token' => $raw]);
-        $this->actingAs($admin);
-        $mp3 = fn (string $name) => \Illuminate\Http\UploadedFile::fake()->create($name, 20, 'audio/mpeg');
-        $register = fn (string $key) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $raw, 'idempotency_key' => $key])->assertSuccessful();
-
-        $this->post(route('smart-event.voice.participant', [$other, $participant]), ['audio' => $mp3('nama.mp3')])->assertNotFound();
-        $this->post(route('smart-event.voice.participant', [$event, $participant]), ['audio' => $mp3('nama.mp3')])->assertRedirect();
-        $this->post(route('smart-event.voice.participant', [$event, $participant]), ['remove' => '1'])->assertRedirect();
-        $this->assertNull($participant->fresh()->name_audio_path);
-
-        $this->post(route('smart-event.voice.bulk', $event), ['audio' => $mp3('se-00001.mp3')])->assertOk();
-        $this->postJson(route('smart-event.voice.bulk', $event), ['audio' => $mp3('tidak-ada.mp3')])->assertUnprocessable();
-        $this->postJson(route('smart-event.voice.bulk', $event), ['audio' => \Illuminate\Http\UploadedFile::fake()->create('x.exe', 5)])->assertUnprocessable();
-        $first = $register('suara-1')->assertJsonPath('called_name', 'Bapak dr. Luqman Hakim, S.Pd.');
-
-        // Pembuka belum diunggah: dibacakan browser, lalu rekaman nama tetap diputar.
-        $this->assertSame('Presensi berhasil, atas nama', $first->json('clips.0'));
-        $this->assertStringStartsWith('/storage/', $first->json('clips.1'));
-        $this->post(route('smart-event.voice.phrase', [$event, 'duplicate']), ['audio' => $mp3('pembuka.mp3')])->assertRedirect();
-        $this->assertCount(2, $register('suara-2')->json('clips'));
-        $this->get(route('smart-event.voice.index', $event))->assertOk()->assertSee('Bapak dr. Luqman Hakim');
-        $this->assertStringContainsString('SE-00001.mp3', $this->get(route('smart-event.voice.texts', $event))->streamedContent());
-
-        $csv = \Illuminate\Http\UploadedFile::fake()->createWithContent('peserta.csv', "full_name,organization\nIbu Siti Aminah,MA Uji\n");
-        $this->post(route('smart-event.participants.import.preview', $event), ['file' => $csv])->assertOk();
-        $this->post(route('smart-event.participants.import.confirm', $event))->assertRedirect();
-        $this->assertTrue($event->participants()->where('full_name', 'Ibu Siti Aminah')->exists());
     }
 
     public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void

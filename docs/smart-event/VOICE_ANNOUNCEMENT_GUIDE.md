@@ -1,3 +1,7 @@
-# Voice Announcement Guide
+# Bunyi Notifikasi
 
-The current engine is browser SpeechSynthesis with `id-ID`, adjustable speech rate, mute, and visual fallback. It is local browser execution; no participant name is sent to an external provider. Pre-generated/offline audio is not implemented or claimed. Voice quality and Indonesian voice availability depend on the device/browser.
+Smart Event tidak memakai suara ucapan atau rekaman. Perangkat hanya membunyikan nada pendek yang dibuat oleh browser (`public/js/smart-event-sound.js`): presensi berhasil, tamu VIP, sudah presensi, dan gagal.
+
+- Layar sambutan: tekan **Aktifkan bunyi** sekali setelah halaman dibuka (aturan browser).
+- Meja registrasi dan kiosk HP: bunyi bisa dimatikan lewat tombol di halaman.
+- Kendali Sambutan: bunyi layar bisa dimatikan atau diatur volumenya.

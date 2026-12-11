@@ -55,7 +55,7 @@
             <span id="sc-held" role="status">{{ $event->location_name }}</span>
         </span>
         <span class="se-tools">
-            <button type="button" id="sc-activate"><i class="bx bx-volume-mute" aria-hidden="true"></i><span>Aktifkan suara</span></button>
+            <button type="button" id="sc-activate"><i class="bx bx-volume-mute" aria-hidden="true"></i><span>Aktifkan bunyi</span></button>
             <button type="button" id="sc-fullscreen"><i class="bx bx-fullscreen" aria-hidden="true"></i><span>Layar penuh</span></button>
         </span>
     </footer>
@@ -89,11 +89,6 @@
 
     let soundReady = false;
     let lastNotice = 0;
-    let speaks = false; // Pengaturan layar saat ini membolehkan ucapan presensi.
-    if ('BroadcastChannel' in window) {
-        const channel = new BroadcastChannel('se-voice-{{ $event->id }}');
-        channel.onmessage = event => { if (event.data === 'ask' && soundReady && speaks) channel.postMessage('speaking'); };
-    }
     const headers = token => ({ Authorization: 'Bearer ' + token, Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf });
     const icons = { success: 'bx-check', vip: 'bx-star', duplicate: 'bx-time-five', failed: 'bx-x' };
     const sounds = { success: 'success', vip: 'vip', duplicate: 'duplicate', failed: 'error' };
@@ -103,8 +98,7 @@
         $('sc-idle').hidden = false;
         $('sc-active').hidden = true;
     };
-    let spokenFor = Promise.resolve(0);
-    const present = (kind, { status, name = '', meta = '', message, spoken, clips = [] }, audio) => {
+    const present = (kind, { status, name = '', meta = '', message }, audio) => {
         $('sc-welcome').dataset.state = kind;
         $('sc-icon').className = 'bx ' + icons[kind];
         $('sc-status').textContent = status;
@@ -117,9 +111,7 @@
         $('sc-active').hidden = true;
         void $('sc-active').offsetWidth;
         $('sc-active').hidden = false;
-        spokenFor = soundReady && audio.enabled
-            ? SmartEventSound.announce(sounds[kind], spoken, { ...audio, clips })
-            : Promise.resolve(0);
+        if (soundReady && audio.enabled) SmartEventSound.chime(sounds[kind], audio.volume);
     };
 
     const showArrival = data => {
@@ -131,8 +123,6 @@
             name,
             meta: [person.position, person.organization].filter(Boolean).join(' · '),
             message: 'Selamat mengikuti ' + eventName + '.',
-            spoken: (vip ? 'Selamat datang, tamu kehormatan, ' : 'Presensi berhasil, atas nama ') + name,
-            clips: data.clips,
         }, data.audio);
         return vip ? 6000 : 4000;
     };
@@ -145,23 +135,18 @@
                 status: 'Presensi sudah dilakukan',
                 name: notice.name,
                 message: notice.time ? 'Anda sudah tercatat hadir pukul ' + notice.time + '.' : 'Anda sudah tercatat hadir.',
-                spoken: 'Presensi sudah dilakukan, atas nama ' + notice.name,
-                clips: notice.clips,
             }, data.audio);
         } else {
             present('failed', {
                 status: 'Presensi belum berhasil',
                 message: 'Silakan menuju meja registrasi.',
-                spoken: 'Presensi belum berhasil. Silakan menuju meja registrasi.',
-                clips: notice.clips,
             }, data.audio);
         }
         return 4000;
     };
 
     const wait_ = duration => new Promise(resolve => setTimeout(resolve, duration));
-    // Nama tetap di layar sampai rekaman selesai diputar.
-    const hold = minimum => Promise.all([wait_(minimum), spokenFor.then(wait_)]);
+    const hold = duration => new Promise(resolve => setTimeout(resolve, duration));
 
     // Satu putaran selesai dulu baru putaran berikutnya, agar nama tidak saling menimpa.
     const poll = async () => {
@@ -169,13 +154,12 @@
         try {
             const token = localStorage.getItem(storageKey);
             $('sc-unpaired').hidden = Boolean(token);
-            if (!token) { speaks = false; return idle(); }
+            if (!token) return idle();
             const response = await fetch(claimUrl, { method: 'POST', headers: headers(token) });
             if (response.status === 419) return location.reload();
             if (response.status === 403) { localStorage.removeItem(storageKey); return idle(); }
-            if (!response.ok) { speaks = false; return; }
+            if (!response.ok) return;
             const data = await response.json();
-            speaks = data.audio.enabled && !data.state.paused && data.state.mode !== 'idle';
             $('sc-welcome').classList.toggle('is-compact', data.state.mode === 'compact');
             $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : location_);
             if (data.job) {
@@ -189,7 +173,6 @@
                 idle();
             }
         } catch (error) {
-            speaks = false;
             idle();
         } finally {
             setTimeout(poll, wait);
@@ -199,9 +182,9 @@
     $('sc-activate').onclick = () => {
         soundReady = true;
         SmartEventSound.unlock();
-        SmartEventSound.announce('success', 'Assalamu\'alaikum. Suara aktif.');
+        SmartEventSound.chime('success');
         $('sc-activate').querySelector('i').className = 'bx bx-volume-full';
-        $('sc-activate').querySelector('span').textContent = 'Tes suara';
+        $('sc-activate').querySelector('span').textContent = 'Tes bunyi';
     };
     $('sc-fullscreen').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
     poll();

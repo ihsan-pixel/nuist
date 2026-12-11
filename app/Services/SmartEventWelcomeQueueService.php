@@ -21,7 +21,7 @@ class SmartEventWelcomeQueueService
         ];
     }
 
-    /** Pengaturan suara event digabung dengan pengaturan per layar. Tanpa layar utama, semua layar bersuara. */
+    /** Pengaturan bunyi event digabung dengan pengaturan per layar. Tanpa layar utama, semua layar berbunyi. */
     public function audioFor(SmartEvent $event, SmartEventDisplay $display): array
     {
         $isSpeaker = $display->is_audio_leader
@@ -30,7 +30,6 @@ class SmartEventWelcomeQueueService
         return [
             'enabled' => $isSpeaker && ! $display->is_muted && ! data_get($event->settings, 'welcome_audio.mute', false),
             'volume' => (float) data_get($event->settings, 'welcome_audio.volume', 1) * (($display->volume ?? 100) / 100),
-            'rate' => (float) data_get($event->settings, 'welcome_audio.speech_rate', 1),
         ];
     }
 
@@ -87,7 +86,6 @@ class SmartEventWelcomeQueueService
             'id' => $activity->id,
             'kind' => $kind,
             'name' => $registration?->participant->called_name,
-            'clips' => app(SmartEventVoiceService::class)->clips($event, $kind, $registration?->participant),
             'time' => $registration?->registered_at?->copy()->setTimezone($event->timezone ?: config('app.timezone'))->format('H:i'),
         ];
     }
