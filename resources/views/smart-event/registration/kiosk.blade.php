@@ -12,6 +12,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
 .sk-logos img{display:block;flex:0 1 auto;min-width:0;max-width:130px;height:clamp(28px,4.6vh,44px);object-fit:contain}
 .sk-kicker{margin:0;color:var(--gold);font-size:12px;font-weight:600;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase}
 .sk-title{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0;color:#fff;font-size:clamp(17px,2.7vh,26px);font-weight:700;line-height:1.25;text-wrap:balance}
+.sk-session{margin:0;padding:3px 14px;border-radius:999px;background:rgba(212,178,95,.18);color:#f6dc8f;font-size:13px;font-weight:600}
 .sk-main{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(10px,2vh,20px);container-type:size}
 .sk-frame{position:relative;flex:none;width:min(100cqw - 12px,100cqh - 78px,520px);aspect-ratio:1}
 .sk-frame video{position:absolute;inset:10px;width:calc(100% - 20px);height:calc(100% - 20px);object-fit:cover;border-radius:18px;background:#001a1b}
@@ -71,6 +72,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
         </div>
         <p class="sk-kicker">Presensi Digital</p>
         <h1 class="sk-title">{{ $event->name }}</h1>
+        <p class="sk-session" id="sk-session" @if(! $activeSession) hidden @endif>{{ $activeSession?->name }}</p>
     </header>
 
     <main class="sk-main">
@@ -177,12 +179,14 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
             }
             const kind = data.duplicate ? 'duplicate' : (data.vip ? 'vip' : 'success');
             const meta = [data.position, data.organization].filter(Boolean).join(' · ');
+            $('sk-session').textContent = data.session || '';
+            $('sk-session').hidden = !data.session;
             const texts = {
                 success: ['Presensi berhasil', 'Selamat mengikuti acara.'],
                 vip: ['Selamat datang, tamu kehormatan', 'Selamat mengikuti acara.'],
                 duplicate: ['Sudah presensi', 'Anda sudah tercatat hadir.'],
             }[kind];
-            show(kind, texts[0], data.name, meta, texts[1], kind === 'vip' ? 4500 : 3000);
+            show(kind, texts[0], data.name, meta, data.session ? texts[1] + ' (' + data.session + ')' : texts[1], kind === 'vip' ? 4500 : 3000);
             play(kind);
             navigator.vibrate?.(data.duplicate ? [80, 50, 80] : 120);
         } catch (error) {

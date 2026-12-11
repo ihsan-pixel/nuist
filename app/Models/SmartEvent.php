@@ -26,6 +26,17 @@ class SmartEvent extends Model
     public function activities(): HasMany { return $this->hasMany(SmartEventActivity::class, 'event_id'); }
     public function registrations(): HasMany { return $this->hasMany(SmartEventRegistration::class, 'event_id'); }
     public function welcomeJobs(): HasMany { return $this->hasMany(SmartEventWelcomeJob::class, 'event_id'); }
+    public function sessions(): HasMany { return $this->hasMany(SmartEventSession::class, 'event_id'); }
+
+    /** Sesi yang menerima presensi sekarang: pilihan manual panitia, atau sesuai jadwal. */
+    public function activeSession(): ?SmartEventSession
+    {
+        $manual = data_get($this->settings, 'active_session_id');
+
+        return ($manual ? $this->sessions()->find($manual) : null)
+            ?? $this->sessions()->where('opens_at', '<=', now())->where('closes_at', '>=', now())->orderByDesc('opens_at')->first();
+    }
+
     public function displays(): HasMany { return $this->hasMany(SmartEventDisplay::class, 'event_id'); }
 
     public function allows(User $user, string $permission): bool

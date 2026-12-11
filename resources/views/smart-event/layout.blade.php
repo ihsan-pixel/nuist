@@ -15,6 +15,7 @@
     // [izin, rute, pola aktif, ikon, label]
     $tabs = $current ? array_filter([
         ['event.manage', 'events.show', 'events.show|events.edit', 'bx-grid-alt', 'Ringkasan'],
+        ['event.manage', 'sessions.index', 'sessions.*', 'bx-time', 'Sesi'],
         ['participants.manage', 'participants.index', 'participants.*', 'bx-group', 'Peserta'],
         ['event.manage', 'categories.index', 'categories.*', 'bx-purchase-tag', 'Kategori'],
         ['participants.manage', 'cards.index', 'cards.*', 'bx-id-card', 'Smart ID Card'],

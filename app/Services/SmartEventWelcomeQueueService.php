@@ -68,7 +68,7 @@ class SmartEventWelcomeQueueService
     /** Catat presensi ganda atau gagal agar bisa ditampilkan di layar sambutan. */
     public function notice(SmartEvent $event, string $kind, ?SmartEventRegistration $registration = null): void
     {
-        SmartEventActivity::create(['event_id' => $event->id, 'user_id' => auth()->id(), 'action' => 'registration.'.$kind, 'subject_type' => SmartEvent::class, 'subject_id' => $event->id, 'metadata' => ['registration_id' => $registration?->id]]);
+        SmartEventActivity::create(['event_id' => $event->id, 'user_id' => auth()->id(), 'action' => 'registration.'.$kind, 'subject_type' => SmartEvent::class, 'subject_id' => $event->id, 'metadata' => ['registration_id' => $registration?->id, 'attended_at' => $registration?->sessionAttendance?->attended_at?->toIso8601String()]]);
     }
 
     /** Pemberitahuan terbaru dalam 10 detik terakhir. */
@@ -86,7 +86,7 @@ class SmartEventWelcomeQueueService
             'id' => $activity->id,
             'kind' => $kind,
             'name' => $registration?->participant->full_name,
-            'time' => $registration?->registered_at?->copy()->setTimezone($event->timezone ?: config('app.timezone'))->format('H:i'),
+            'time' => (($attended = data_get($activity->metadata, 'attended_at')) ? \Illuminate\Support\Carbon::parse($attended) : $registration?->registered_at?->copy())?->setTimezone($event->timezone ?: config('app.timezone'))->format('H:i'),
         ];
     }
 

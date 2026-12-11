@@ -9,7 +9,8 @@
     <div class="se-actions">
         @if($event->status === 'draft')<form method="post" action="{{ route('smart-event.events.status', [$event, 'published']) }}">@csrf<button class="btn btn-success">Terbitkan event</button></form>
         @elseif($event->status === 'published')<form method="post" action="{{ route('smart-event.events.status', [$event, 'ongoing']) }}">@csrf<button class="btn btn-success">Mulai acara</button></form>
-        @elseif($event->status === 'completed')<form method="post" action="{{ route('smart-event.events.status', [$event, 'archived']) }}">@csrf<button class="btn btn-outline-secondary">Arsipkan event</button></form>@endif
+        @elseif($event->status === 'ongoing')<form method="post" action="{{ route('smart-event.events.status', [$event, 'completed']) }}" onsubmit="return confirm('Selesaikan event ini? Kartu tidak bisa dipindai lagi.')">@csrf<button class="btn btn-success">Selesaikan event</button></form>
+        @elseif($event->status === 'completed')<form method="post" action="{{ route('smart-event.events.status', [$event, 'ongoing']) }}">@csrf<button class="btn btn-outline-success">Buka kembali</button></form>@endif
         <form method="post" action="{{ route('smart-event.cards.generate', $event) }}">@csrf<button class="btn btn-outline-secondary">Buat kartu yang belum ada</button></form>
         <a class="btn btn-outline-secondary" href="{{ route('smart-event.events.edit', $event) }}">Edit</a>
         @include('smart-event.events._archive-actions')

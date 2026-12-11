@@ -2,6 +2,12 @@
 @section('smart-event-content')
 <style>.se-scanner{background:#172821;border-radius:12px;min-height:240px;display:grid;place-items:center;color:#d9eee5}.se-scan-result{min-height:84px;border-left:4px solid #6c757d}.se-scan-result.success{border-color:#198754}.se-scan-result.duplicate{border-color:#ffc107}.se-scan-result.error{border-color:#dc3545}.se-scan-result.vip{border-color:#b8860b}</style>
 <div class="se-head"><div><a href="{{ route('smart-event.events.show',$event) }}" class="small text-decoration-none">← {{ $event->name }}</a><h1 class="h3 se-title mt-2 mb-1">Meja Registrasi</h1><p class="text-muted mb-0">Cari peserta atau scan QR kartu. Registrasi hanya dianggap berhasil setelah dikonfirmasi server.</p></div><div class="se-actions"><a class="btn btn-success btn-sm" href="{{ route('smart-event.registration.kiosk',$event) }}"><i class="bx bx-mobile-alt" aria-hidden="true"></i> Mode HP (kiosk)</a><a class="btn btn-outline-secondary btn-sm" href="{{ route('smart-event.registration.monitor',$event) }}">Monitor</a><a class="btn btn-success btn-sm" href="{{ route('smart-event.registration.onsite',$event) }}">Tambah on-site</a><button type="button" id="sound-toggle" class="btn btn-outline-secondary btn-sm" aria-pressed="true"><i class="bx bx-volume-full" aria-hidden="true"></i> <span>Bunyi aktif</span></button><span id="connection-state" class="badge bg-secondary align-self-center">Memeriksa koneksi…</span></div></div>
+@if(! in_array($event->status, ['published', 'ongoing'], true))
+<div class="alert alert-danger" role="alert">Kartu belum bisa dipindai karena status event bukan Terbit atau Berlangsung. Ubah statusnya di tab Ringkasan.</div>
+@endif
+@if($hasSessions)
+<div class="alert {{ $activeSession ? 'alert-success' : 'alert-warning' }}" role="status">{!! $activeSession ? 'Presensi masuk ke sesi <strong>'.e($activeSession->name).'</strong>.' : 'Belum ada sesi presensi yang dibuka. Atur di tab <strong>Sesi</strong>.' !!}</div>
+@endif
 @if($welcome['paused'] || $welcome['mode'] === 'idle')
 <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2" role="status">
     <span>Layar sambutan sedang {{ $welcome['paused'] ? 'dijeda' : 'dalam mode diam' }}, sehingga nama peserta belum ditampilkan.</span>

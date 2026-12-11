@@ -158,7 +158,7 @@
             greeting: vip ? '' : 'Selamat Datang',
             name: person.full_name,
             meta: [person.position, person.organization].filter(Boolean).join(' · '),
-            message: 'Selamat mengikuti ' + eventName + '.',
+            message: 'Selamat mengikuti ' + (data.job_session ? data.job_session + ' · ' : '') + eventName + '.',
         }, data.audio);
         return vip ? 6000 : 4000;
     };
@@ -197,7 +197,7 @@
             if (!response.ok) return;
             const data = await response.json();
             $('sc-welcome').classList.toggle('is-compact', data.state.mode === 'compact');
-            $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : location_);
+            $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : [data.session, location_].filter(Boolean).join(' · '));
             if (data.job) {
                 await hold(showArrival(data));
                 await fetch(ackUrl.replace('/jobs/0/', '/jobs/' + data.job.id + '/'), { method: 'POST', headers: headers(token), body: JSON.stringify({ status: 'completed', claim_token: data.claim_token }) });

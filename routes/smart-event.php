@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\SmartEventController;
+use App\Http\Controllers\SmartEventSessionController;
 use App\Http\Middleware\SmartEventAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,13 @@ $registerSmartEventRoutes = function () {
         Route::delete('/events/{event}', [SmartEventController::class, 'destroy'])->name('events.destroy');
         Route::post('/events/{event}/restore', [SmartEventController::class, 'restore'])->name('events.restore');
         Route::post('/events/{event}/status/{status}', [SmartEventController::class, 'status'])->name('events.status');
+        Route::get('/events/{event}/sessions', [SmartEventSessionController::class, 'index'])->name('sessions.index');
+        Route::post('/events/{event}/sessions', [SmartEventSessionController::class, 'store'])->name('sessions.store');
+        Route::get('/events/{event}/sessions/export', [SmartEventSessionController::class, 'export'])->name('sessions.export');
+        Route::post('/events/{event}/sessions/automatic', [SmartEventSessionController::class, 'automatic'])->name('sessions.automatic');
+        Route::put('/events/{event}/sessions/{session}', [SmartEventSessionController::class, 'update'])->name('sessions.update');
+        Route::delete('/events/{event}/sessions/{session}', [SmartEventSessionController::class, 'destroy'])->name('sessions.destroy');
+        Route::post('/events/{event}/sessions/{session}/activate', [SmartEventSessionController::class, 'activate'])->name('sessions.activate');
         Route::get('/events/{event}/participants', [SmartEventController::class, 'participants'])->name('participants.index');
         Route::get('/events/{event}/participants/create', [SmartEventController::class, 'participantCreate'])->name('participants.create');
         Route::post('/events/{event}/participants', [SmartEventController::class, 'participantStore'])->name('participants.store');

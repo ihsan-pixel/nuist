@@ -12,7 +12,7 @@ if ($connection !== 'mysql' || ! str_contains((string) $database, 'local')) { fw
 if (! function_exists('pcntl_fork')) { fwrite(STDERR, "pcntl is required\n"); exit(2); }
 
 $suffix = bin2hex(random_bytes(4));
-$event = App\Models\SmartEvent::create(['name' => 'CONCURRENCY TEST '.$suffix, 'slug' => 'concurrency-'.$suffix, 'created_by' => App\Models\User::where('role', 'super_admin')->value('id') ?: 1]);
+$event = App\Models\SmartEvent::create(['name' => 'CONCURRENCY TEST '.$suffix, 'slug' => 'concurrency-'.$suffix, 'status' => 'published', 'created_by' => App\Models\User::where('role', 'super_admin')->value('id') ?: 1]);
 $participant = $event->participants()->create(['participant_number' => 'CON-'.$suffix, 'full_name' => 'Concurrency Test']);
 $raw = bin2hex(random_bytes(32)); $card = $event->cards()->create(['participant_id' => $participant->id, 'card_number' => $participant->participant_number, 'token_hash' => hash('sha256', $raw), 'raw_token' => $raw]);
 $barrier = sys_get_temp_dir().'/smart-event-barrier-'.$suffix; touch($barrier); $children = []; $start = microtime(true);

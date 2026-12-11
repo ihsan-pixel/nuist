@@ -220,7 +220,7 @@ class SmartEventController extends Controller
             $next = ((int) $event->participants()->max('id')) + 1;
             foreach ($rows as $row) {
                 $name = trim((string) ($row['full_name'] ?? '')); if ($name === '') { $invalid++; $errors[] = ['row' => $row['_row'] ?? null, 'message' => 'Nama wajib diisi.']; continue; }
-                $duplicate = $event->participants()->whereRaw('LOWER(full_name) = ?', [mb_strtolower($name)])->where('organization', $row['organization'] ?? null)->exists();
+                $duplicate = $event->participants()->whereRaw('LOWER(full_name) = ?', [mb_strtolower($name)])->where(fn ($q) => ($row['organization'] ?? '') !== '' ? $q->where('organization', $row['organization']) : $q->whereNull('organization')->orWhere('organization', ''))->exists();
                 if ($duplicate) { $duplicates++; continue; }
                 $category = ! empty($row['category']) ? $event->categories()->firstOrCreate(['name' => trim($row['category'])]) : null;
                 $event->participants()->create(['participant_number' => 'SE-'.str_pad((string) $next++, 5, '0', STR_PAD_LEFT), 'full_name' => $name, 'greeting_name' => $row['greeting_name'] ?: null, 'organization' => $row['organization'] ?: null, 'position' => $row['position'] ?: null, 'category_id' => $category?->id, 'group_name' => $row['group_name'] ?: null, 'is_vip' => in_array(mb_strtolower((string) ($row['is_vip'] ?? '')), ['1', 'true', 'yes', 'ya', 'vip'], true)]);
@@ -329,14 +329,14 @@ class SmartEventController extends Controller
         $this->ensure($request, $event, 'participants.manage');
         $query = $event->participants()->with(['category', 'card', 'registration']);
         if ($request->filled('q')) $query->where(function ($q) use ($request) { $term = '%'.$request->string('q').'%'; $q->where('full_name', 'like', $term)->orWhere('participant_number', 'like', $term)->orWhere('organization', 'like', $term); });
-        return view('smart-event.registration.desk', ['event' => $event, 'welcome' => app(SmartEventWelcomeQueueService::class)->state($event), 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
+        return view('smart-event.registration.desk', ['event' => $event, 'welcome' => app(SmartEventWelcomeQueueService::class)->state($event), 'hasSessions' => $event->sessions()->exists(), 'activeSession' => $event->activeSession(), 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
     }
 
     /** Layar penuh untuk HP di dudukan: peserta memindai kartunya sendiri. */
     public function registrationKiosk(Request $request, SmartEvent $event)
     {
         $this->ensure($request, $event, 'participants.manage');
-        return view('smart-event.registration.kiosk', ['event' => $event]);
+        return view('smart-event.registration.kiosk', ['event' => $event, 'activeSession' => $event->activeSession()]);
     }
 
     public function registrationMonitor(Request $request, SmartEvent $event)
@@ -382,7 +382,7 @@ class SmartEventController extends Controller
         $held = $state['paused'] || $state['mode'] === 'idle';
         $job = $held ? null : $queue->claim($event->id, $display->display_identifier);
 
-        return response()->json(['job' => $job, 'claim_token' => $job?->claim_token, 'display' => $display->only(['id', 'name', 'mode', 'is_audio_leader']), 'state' => $state, 'audio' => $queue->audioFor($event, $display), 'notice' => $held ? null : $queue->latestNotice($event)]);
+        return response()->json(['job' => $job, 'claim_token' => $job?->claim_token, 'job_session' => $job?->session_id ? $event->sessions()->find($job->session_id)?->name : null, 'session' => $event->activeSession()?->name, 'display' => $display->only(['id', 'name', 'mode', 'is_audio_leader']), 'state' => $state, 'audio' => $queue->audioFor($event, $display), 'notice' => $held ? null : $queue->latestNotice($event)]);
     }
 
     public function displayAcknowledge(Request $request, SmartEvent $event, SmartEventWelcomeJob $job)
@@ -440,24 +440,13 @@ class SmartEventController extends Controller
             }
             throw $exception;
         }
-        if (! $registration->wasRecentlyCreated && ! $registration->participant->public_welcome_opt_out) {
+        if (! ($registration->sessionAttendance ?? $registration)->wasRecentlyCreated && ! $registration->participant->public_welcome_opt_out) {
             $welcome->notice($event, 'duplicate', $registration);
         }
-        /*
-        $registration = DB::transaction(function () use ($request, $event, $data) {
-            $event = SmartEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
-            $card = $event->cards()->where('token_hash', hash('sha256', $data['token']))->lockForUpdate()->first();
-            abort_unless($card && $card->status !== 'revoked', 422, 'QR kartu tidak valid atau sudah dicabut.');
-            $participant = $card->participant()->lockForUpdate()->first(); abort_unless($participant?->is_active, 422, 'Peserta tidak aktif.');
-            $existing = $event->registrations()->where('participant_id', $participant->id)->first();
-            if ($existing) return $existing;
-            $distributed = $request->boolean('distributed');
-            $registration = $event->registrations()->create(['participant_id' => $participant->id, 'card_id' => $card->id, 'registered_at' => now(), 'distributed_at' => $distributed ? now() : null, 'registered_by' => $request->user()->id, 'device_identifier' => $data['device_identifier'] ?? null, 'method' => 'qr', 'status' => $distributed ? 'distributed' : 'registered', 'idempotency_key' => $data['idempotency_key'], 'metadata' => ['client_ip_hash' => hash_hmac('sha256', (string) $request->ip(), (string) config('app.key'))]]);
-            $card->update($distributed ? ['status' => 'distributed', 'distributed_at' => now()] : []); $this->log($event, 'registration.recorded', ['participant_id' => $participant->id, 'registration_id' => $registration->id]); return $registration;
-        }); */
-        $duplicate = $registration->wasRecentlyCreated === false;
+        $attendance = $registration->sessionAttendance;
+        $duplicate = ! ($attendance ?? $registration)->wasRecentlyCreated;
 
-        return response()->json(['ok' => true, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'organization' => $registration->participant->organization, 'position' => $registration->participant->position, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
+        return response()->json(['ok' => true, 'duplicate' => $duplicate, 'session' => $attendance?->session->name, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'organization' => $registration->participant->organization, 'position' => $registration->participant->position, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
     }
 
     private function saveEvent(Request $request, SmartEvent $event): SmartEvent
