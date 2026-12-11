@@ -269,7 +269,7 @@ class TenagaPendidikController extends Controller
         $submission = $submission->load(['submitter', 'madrasah']);
         $this->notifySubmission($submission, 'submitted');
 
-        return redirect()->route('tenaga-pendidik.index')->with('success', 'Pengajuan tenaga pendidik berhasil dikirim dan menunggu review super admin.');
+        return redirect()->route('tenaga-pendidik.submissions')->with('success', 'Pengajuan tenaga pendidik berhasil dikirim dan menunggu review super admin.');
     }
 
     public function approveSubmission(TeacherSubmission $submission)
@@ -278,6 +278,9 @@ class TenagaPendidikController extends Controller
         abort_if($submission->status === 'disetujui', 422, 'Pengajuan sudah disetujui.');
 
         $payload = $submission->payload;
+        if (User::where('email', $payload['email'])->exists()) {
+            return back()->with('error', 'Email '.$payload['email'].' sudah dipakai akun lain. Minta perbaikan data pengajuan ini.');
+        }
         $user = User::create([
             'name' => $payload['nama'], 'gelar' => $payload['gelar'] ?? null, 'email' => $payload['email'],
             'password' => Hash::make(Crypt::decryptString($payload['password'])), 'role' => 'tenaga_pendidik',
@@ -323,7 +326,14 @@ class TenagaPendidikController extends Controller
             data_get($submission->payload, 'email'),
             'nuistnu@gmail.com',
         ])));
-        if ($recipients) Mail::to($recipients)->queue(new TeacherSubmissionStatusMail($submission, $event));
+        if (!$recipients) return;
+
+        // Email hanya pemberitahuan; kegagalan SMTP tidak boleh menggagalkan pengajuan yang sudah tersimpan.
+        try {
+            Mail::to($recipients)->queue(new TeacherSubmissionStatusMail($submission, $event));
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     private function teachingOptions()

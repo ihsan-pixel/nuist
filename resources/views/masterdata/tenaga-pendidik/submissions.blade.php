@@ -32,6 +32,15 @@
     .tp-stepper span{flex:1;border-bottom:3px solid #dce7e9;padding:.55rem .4rem;color:#8a9aa2;font-size:.75rem;font-weight:600;text-align:center}.tp-stepper span.active{border-color:#08745a;color:#08745a}
     .tp-page table thead th{border:0;border-bottom:1px solid #e5edef;background:#f1f6f6;color:var(--tp-ink);font-size:11px;padding:13px 14px;white-space:nowrap}.tp-page table tbody td{border:0;border-bottom:1px solid #edf2f3;color:#465a64;font-size:12px;padding:14px;vertical-align:middle}.tp-page .btn{border-radius:10px}.tp-page .tp-toolbar .btn{border-radius:12px}.tp-page .pagination{margin:16px 0 0}
     @media(max-width:767.98px){.tp-page .tp-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.tp-page .tp-content{padding:14px}.tp-page .tp-toolbar .btn{width:100%}.tp-modal-content .modal-body{padding:1rem}.tp-modal-content .tp-step{min-height:0}.tp-modal-content .tp-step .form-label{min-height:0}}
+    .swal2-container.tp-swal-backdrop{background:rgba(18,40,46,.38);backdrop-filter:blur(7px)}
+    .swal2-popup.tp-swal{width:min(440px,calc(100vw - 32px));padding:1.75rem 1.5rem 1.5rem;border:1px solid rgba(255,255,255,.95);border-radius:24px;background:linear-gradient(155deg,rgba(255,255,255,.97),rgba(236,246,243,.9));backdrop-filter:blur(22px) saturate(160%);box-shadow:0 24px 60px rgba(18,52,60,.26),inset 0 1px 0 #fff;overflow:hidden}
+    .swal2-popup.tp-swal::before{content:'';position:absolute;inset:0 0 auto;height:96px;background:linear-gradient(180deg,rgba(255,255,255,.95),rgba(255,255,255,0));pointer-events:none}
+    .swal2-popup.tp-swal .swal2-title{padding:.6rem 0 0;color:#192d37;font-size:1.3rem;font-weight:700}
+    .swal2-popup.tp-swal .swal2-html-container{margin:.6rem 0 0;color:#52666f;font-size:.88rem;line-height:1.55}
+    .swal2-popup.tp-swal ul{margin:0;padding:.75rem 1rem .75rem 2rem;border-radius:14px;background:rgba(220,53,69,.07);color:#8f2531;text-align:left}
+    .swal2-popup.tp-swal .tp-swal-button{position:relative;min-width:150px;padding:.65rem 1.6rem;border:0;border-radius:12px;background:linear-gradient(180deg,#14a27e,#08745a);box-shadow:0 8px 18px rgba(8,116,90,.3),inset 0 1px 0 rgba(255,255,255,.45);color:#fff;font-weight:600}
+    .swal2-popup.tp-swal.tp-swal-error .tp-swal-button{background:linear-gradient(180deg,#e45a68,#c02f40);box-shadow:0 8px 18px rgba(192,47,64,.28),inset 0 1px 0 rgba(255,255,255,.45)}
+    .swal2-popup.tp-swal .tp-swal-button:focus-visible{outline:3px solid rgba(8,116,90,.45);outline-offset:2px}
 </style>
 @endsection
 <div class="row tp-page">
@@ -42,6 +51,7 @@
                 <div class="d-flex flex-wrap gap-2"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalTambahTP"><i class="bx bx-plus me-1"></i> Tambah Pengajuan</button><a href="{{ route('tenaga-pendidik.index') }}" class="btn btn-outline-secondary"><i class="bx bx-arrow-back me-1"></i> Data Tenaga Pendidik</a></div>
             </div>
             <div class="card-body tp-content">
+                @if($errors->any())<div class="alert alert-danger" role="alert"><strong>Data belum tersimpan.</strong><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
                 <div class="row g-3 mb-4">
                     @foreach([['menunggu_review','Menunggu Review','info'],['perlu_perbaikan','Perlu Perbaikan','warning'],['disetujui','Disetujui','success']] as [$key,$label,$color])
                         <div class="col-md-4"><div class="tp-stat p-3 h-100"><div class="text-muted small">{{ $label }}</div><div class="fs-3 fw-semibold text-{{ $color }}">{{ $counts[$key] ?? 0 }}</div></div></div>
@@ -68,6 +78,7 @@
         </div>
     </div>
 </div>
+<script src="{{ asset('build/libs/sweetalert2/sweetalert2.all.min.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     let currentStep = 1;
@@ -119,12 +130,41 @@ document.addEventListener('DOMContentLoaded', function () {
         input.type = input.type === 'password' ? 'text' : 'password';
         button.querySelector('i').className = input.type === 'password' ? 'bx bx-show' : 'bx bx-hide';
     }));
-    form.addEventListener('submit', function (event) {
-        const password = form.querySelector('[name="password"]');
-        const confirmation = form.querySelector('[name="password_confirmation"]');
-        if (password.value !== confirmation.value) { event.preventDefault(); confirmation.setCustomValidity('Konfirmasi password tidak sama.'); confirmation.reportValidity(); } else confirmation.setCustomValidity('');
-    });
+    const confirmationInput = form.querySelector('[name="password_confirmation"]');
+    // Diperiksa setiap kali diketik, supaya status tidak valid hilang begitu password disamakan.
+    const checkConfirmation = () => confirmationInput.setCustomValidity(passwordInput.value === confirmationInput.value ? '' : 'Konfirmasi password tidak sama.');
+    passwordInput.addEventListener('input', checkConfirmation);
+    confirmationInput.addEventListener('input', checkConfirmation);
+    // Isian tidak valid di langkah tersembunyi tidak bisa menampilkan pesan, jadi buka langkahnya.
+    form.addEventListener('invalid', () => showStep(Number(form.querySelector('.tp-step :invalid').closest('.tp-step').dataset.step)), true);
     showStep(1);
+
+    const notify = (icon, title, options) => Swal.fire(Object.assign({
+        icon, title,
+        confirmButtonText: 'Mengerti',
+        buttonsStyling: false,
+        customClass: { container: 'tp-swal-backdrop', popup: icon === 'error' ? 'tp-swal tp-swal-error' : 'tp-swal', confirmButton: 'tp-swal-button' },
+    }, options));
+
+    @if(session('success'))
+    notify('success', 'Berhasil', { text: {{ \Illuminate\Support\Js::from(session('success')) }}, confirmButtonText: 'Oke' });
+    @elseif(session('error'))
+    notify('error', 'Gagal', { text: {{ \Illuminate\Support\Js::from(session('error')) }} });
+    @elseif($errors->any())
+    const errorList = document.createElement('ul');
+    {{ \Illuminate\Support\Js::from($errors->all()) }}.forEach(message => errorList.appendChild(document.createElement('li')).textContent = message);
+    notify('error', 'Data belum tersimpan', { html: errorList }).then(() => {
+        @if(old('nama') !== null)
+        // Isi ulang form (kecuali password dan file), lalu buka kembali setelah notifikasi ditutup.
+        Object.entries({{ \Illuminate\Support\Js::from(collect(old())->except(['_token', 'password', 'password_confirmation'])) }}).forEach(([name, value]) => {
+            const field = form.querySelector(`[name="${name}"]`);
+            if (field && field.type !== 'file') field.value = value ?? '';
+        });
+        madrasahSelect?.dispatchEvent(new Event('change'));
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('modalTambahTP')).show();
+        @endif
+    });
+    @endif
 });
 </script>
 
@@ -134,7 +174,7 @@ document.addEventListener('DOMContentLoaded', function () {
             <div class="modal-header"><div><h5 class="modal-title mb-1">Tambah Pengajuan Tenaga Pendidik</h5></div><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
             <div class="modal-body">
                 <div class="tp-stepper d-flex gap-2 mb-4"><span class="active" data-step-label="1">1. Akun</span><span data-step-label="2">2. Data GTK</span><span data-step-label="3">3. Identitas</span><span data-step-label="4">4. Kepegawaian & Pendidikan</span></div>
-                <div class="tp-step" data-step="1"><div class="row g-3"><div class="col-md-8"><label class="form-label">Nama dan Gelar *</label><input name="nama" class="form-control" required></div><div class="col-md-4"><label class="form-label">Gelar</label><input name="gelar" class="form-control" placeholder="S.Pd., M.Pd."></div><div class="col-md-6"><label class="form-label">Email *</label><input type="email" name="email" class="form-control" required><small class="text-muted">Email ini digunakan sebagai email login dan email aktif.</small></div><div class="col-md-6"><label class="form-label">Password *</label><div class="input-group"><input type="password" name="password" id="submission_password" class="form-control" minlength="6" required><button type="button" class="btn btn-outline-secondary" data-toggle-password="submission_password"><i class="bx bx-show"></i></button></div></div><div class="col-md-6"><label class="form-label">Konfirmasi Password *</label><div class="input-group"><input type="password" name="password_confirmation" id="submission_password_confirmation" class="form-control" required><button type="button" class="btn btn-outline-secondary" data-toggle-password="submission_password_confirmation"><i class="bx bx-show"></i></button></div></div></div></div>
+                <div class="tp-step" data-step="1"><div class="row g-3"><div class="col-md-8"><label class="form-label">Nama dan Gelar *</label><input name="nama" class="form-control" required></div><div class="col-md-4"><label class="form-label">Gelar</label><input name="gelar" class="form-control" placeholder="S.Pd., M.Pd."></div><div class="col-md-6"><label class="form-label">Email *</label><input type="email" name="email" class="form-control" required><small class="text-muted">Email ini digunakan sebagai email login dan email aktif.</small></div><div class="col-md-6"><label class="form-label">Password *</label><div class="input-group"><input type="password" name="password" id="submission_password" class="form-control" minlength="8" pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{8,}" title="Minimal 8 karakter: huruf besar, huruf kecil, angka, dan simbol." required><button type="button" class="btn btn-outline-secondary" data-toggle-password="submission_password"><i class="bx bx-show"></i></button></div></div><div class="col-md-6"><label class="form-label">Konfirmasi Password *</label><div class="input-group"><input type="password" name="password_confirmation" id="submission_password_confirmation" class="form-control" required><button type="button" class="btn btn-outline-secondary" data-toggle-password="submission_password_confirmation"><i class="bx bx-show"></i></button></div></div></div></div>
                 <div class="tp-step d-none" data-step="2"><div class="row g-3"><div class="col-md-6"><label class="form-label">Madrasah/Sekolah</label>@if(auth()->user()->role === 'admin')<input class="form-control" value="{{ optional(auth()->user()->madrasah)->name }}" readonly><input type="hidden" name="madrasah_id" value="{{ auth()->user()->madrasah_id }}">@else<select name="madrasah_id" id="submission_madrasah_id" class="form-select" required><option value="">Pilih Madrasah</option>@foreach($madrasahs as $madrasah)<option value="{{ $madrasah->id }}" data-scod="{{ $madrasah->scod }}">{{ $madrasah->name }}</option>@endforeach</select>@endif</div><div class="col-md-6"><label class="form-label">SCOD / Asal Sekolah</label><input class="form-control" id="submission_scod" value="{{ auth()->user()->role === 'admin' ? optional(auth()->user()->madrasah)->scod : '' }}" readonly></div><div class="col-md-6"><label class="form-label">Ketugasan</label><input class="form-control" value="Tenaga Pendidik" readonly><input type="hidden" name="ketugasan" value="tenaga pendidik"></div><div class="col-md-6"><label class="form-label">Mengajar</label><select name="mengajar" class="form-select"><option value="">Pilih data mengajar</option>@foreach($mengajarOptions as $option)<option value="{{ $option }}">{{ $option }}</option>@endforeach</select></div><div class="col-md-6"><label class="form-label">Status Kepegawaian</label><select name="status_kepegawaian_id" class="form-select"><option value="">Pilih Status</option>@foreach($statusKepegawaian as $status)<option value="{{ $status->id }}">{{ $status->name }}</option>@endforeach</select></div></div></div>
                 <div class="tp-step d-none" data-step="3"><div class="row g-3"><div class="col-md-4"><label class="form-label">NIK</label><input name="nik" class="form-control" inputmode="numeric"></div><div class="col-md-4"><label class="form-label">NUPTK</label><input name="nuptk" class="form-control"></div><div class="col-md-4"><label class="form-label">NIPM / NIP</label><input name="nip" class="form-control"></div><div class="col-md-4"><label class="form-label">Tempat Lahir</label><input name="tempat_lahir" class="form-control"></div><div class="col-md-4"><label class="form-label">Tanggal Lahir</label><input type="date" name="tanggal_lahir" class="form-control"></div><div class="col-md-4"><label class="form-label">Kartanu</label><input name="kartanu" class="form-control"></div><div class="col-md-4"><label class="form-label">Golongan Darah</label><select name="gol_darah" class="form-select"><option value="">Pilih</option><option>A</option><option>B</option><option>AB</option><option>O</option></select></div><div class="col-md-4"><label class="form-label">Status Perkawinan</label><select name="status_pernikahan" class="form-select"><option value="">Pilih</option><option>Belum Kawin</option><option>Kawin</option><option>Cerai Hidup</option><option>Cerai Mati</option></select></div><div class="col-md-4"><label class="form-label">No. HP</label><input name="no_hp" class="form-control"></div><div class="col-12"><label class="form-label">Alamat</label><textarea name="alamat" class="form-control" rows="3"></textarea></div></div></div>
                 <div class="tp-step d-none" data-step="4"><div class="row g-3"><div class="col-md-4"><label class="form-label">TMT</label><input type="date" name="tmt" class="form-control"></div><div class="col-md-4"><label class="form-label">Jabatan di Sekolah</label><input name="jabatan" class="form-control"></div><div class="col-md-4"><label class="form-label">Pendidikan Terakhir</label><input name="pendidikan_terakhir" class="form-control"></div><div class="col-md-4"><label class="form-label">Tahun Lulus</label><input name="tahun_lulus" class="form-control" maxlength="4"></div><div class="col-md-4"><label class="form-label">Program Studi</label><input name="program_studi" class="form-control"></div><div class="col-md-4"><label class="form-label">Foto Profil</label><input type="file" name="avatar" class="form-control" accept=".jpg,.jpeg,.png"></div><div class="col-md-6"><label class="form-label">Surat Permohonan (PDF) *</label><input type="file" name="surat_permohonan" class="form-control" accept="application/pdf,.pdf" required><small class="text-muted">Maksimal 5 MB.</small></div></div></div>
