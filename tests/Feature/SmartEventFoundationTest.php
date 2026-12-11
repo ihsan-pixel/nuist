@@ -245,4 +245,22 @@ class SmartEventFoundationTest extends TestCase
         $this->post(route('smart-event.participants.import.confirm', $event))->assertRedirect();
         $this->assertTrue($event->participants()->where('full_name', 'Ibu Siti Aminah')->exists());
     }
+
+    public function test_kiosk_page_is_restricted_and_registration_returns_participant_details(): void
+    {
+        $admin = User::create(['name' => 'Kiosk Admin', 'email' => 'kiosk@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $other = User::create(['name' => 'Other', 'email' => 'kiosk-other@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Kiosk Event', 'slug' => 'kiosk-event', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Peserta Kiosk', 'organization' => 'MI Contoh', 'position' => 'Guru']);
+        $token = str_repeat('a', 64);
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+
+        $svg = $this->actingAs($admin)->get(route('smart-event.cards.qr', [$event, $event->cards()->first()]))->getContent();
+        $this->assertMatchesRegularExpression('/viewBox="0 0 (\d+) \1"/', $svg);
+        $this->actingAs($other)->get(route('smart-event.registration.kiosk', $event))->assertForbidden();
+        $this->actingAs($admin)->get(route('smart-event.registration.kiosk', $event))->assertOk()->assertSee('Mulai Pemindaian')->assertSee('seQrReader', false);
+        $this->get(route('smart-event.registration.desk', $event))->assertOk()->assertSee('Mode HP (kiosk)')->assertSee('seQrReader', false);
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => 'kiosk-1'])
+            ->assertOk()->assertJson(['name' => 'Peserta Kiosk', 'organization' => 'MI Contoh', 'position' => 'Guru', 'duplicate' => false]);
+    }
 }

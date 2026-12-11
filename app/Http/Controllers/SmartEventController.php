@@ -307,6 +307,13 @@ class SmartEventController extends Controller
         return view('smart-event.registration.desk', ['event' => $event, 'welcome' => app(SmartEventWelcomeQueueService::class)->state($event), 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
     }
 
+    /** Layar penuh untuk HP di dudukan: peserta memindai kartunya sendiri. */
+    public function registrationKiosk(Request $request, SmartEvent $event)
+    {
+        $this->ensure($request, $event, 'participants.manage');
+        return view('smart-event.registration.kiosk', ['event' => $event, 'failedClips' => app(SmartEventVoiceService::class)->clips($event, 'failed')]);
+    }
+
     public function registrationMonitor(Request $request, SmartEvent $event)
     {
         $this->ensure($request, $event, 'participants.manage');
@@ -428,7 +435,7 @@ class SmartEventController extends Controller
         $duplicate = $registration->wasRecentlyCreated === false;
         $clips = app(SmartEventVoiceService::class)->clips($event, $duplicate ? 'duplicate' : ($registration->participant->is_vip ? 'vip' : 'success'), $registration->participant);
 
-        return response()->json(['ok' => true, 'called_name' => $registration->participant->called_name, 'clips' => $clips, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
+        return response()->json(['ok' => true, 'called_name' => $registration->participant->called_name, 'clips' => $clips, 'duplicate' => $duplicate, 'on_screen' => ! $registration->participant->public_welcome_opt_out, 'name' => $registration->participant->full_name, 'participant_number' => $registration->participant->participant_number, 'vip' => (bool) $registration->participant->is_vip, 'organization' => $registration->participant->organization, 'position' => $registration->participant->position, 'status' => $registration->status, 'registered_at' => $registration->registered_at?->format('d M Y H:i:s')]);
     }
 
     private function saveEvent(Request $request, SmartEvent $event): SmartEvent
@@ -455,7 +462,7 @@ class SmartEventController extends Controller
     private function csv(?string $value): string { $value = (string) $value; return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value; }
     private function qrSvg(SmartEvent $event, SmartEventCard $card): string
     {
-        $matrix = Encoder::encode(json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]), ErrorCorrectionLevel::L())->getMatrix(); $size = $matrix->getWidth(); $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 '.($size + 8).' '.($size + 8).'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="';
+        $matrix = Encoder::encode(json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]), ErrorCorrectionLevel::L())->getMatrix(); $size = $matrix->getWidth(); $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.($size + 8).' '.($size + 8).'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="';
         for ($y = 0; $y < $size; $y++) for ($x = 0; $x < $size; $x++) if ($matrix->get($x, $y)) $svg .= 'M'.($x + 4).' '.($y + 4).'h1v1h-1z';
         return $svg.'" fill="black"/></svg>';
     }

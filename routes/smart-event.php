@@ -23,6 +23,7 @@ $registerSmartEventRoutes = function () {
         Route::get('/events/{event}/categories', [SmartEventController::class, 'categories'])->name('categories.index');
         Route::get('/events/{event}/access', [SmartEventController::class, 'access'])->name('access.index');
         Route::get('/events/{event}/registration', [SmartEventController::class, 'registrationDesk'])->name('registration.desk');
+        Route::get('/events/{event}/registration/kiosk', [SmartEventController::class, 'registrationKiosk'])->name('registration.kiosk');
         Route::get('/events/{event}/registration/monitor', [SmartEventController::class, 'registrationMonitor'])->name('registration.monitor');
         Route::get('/events/{event}/registration/onsite', [SmartEventController::class, 'onsiteCreate'])->name('registration.onsite');
         Route::get('/events/{event}/welcome/queue', [SmartEventController::class, 'welcomeQueue'])->name('welcome.queue');
@@ -54,7 +55,7 @@ $registerSmartEventRoutes = function () {
         Route::get('/events/{event}/cards', [SmartEventController::class, 'cards'])->name('cards.index');
         Route::get('/events/{event}/cards/{card}/history', [SmartEventController::class, 'cardHistory'])->name('cards.history');
         Route::get('/events/{event}/cards/qr.zip', [SmartEventController::class, 'cardQrZip'])->name('cards.qr-zip');
-        Route::post('/events/{event}/registration', [SmartEventController::class, 'register'])->middleware('throttle:60,1')->name('registration.register');
+        Route::post('/events/{event}/registration', [SmartEventController::class, 'register'])->middleware('throttle:300,1')->name('registration.register');
         Route::post('/events/{event}/access', [SmartEventController::class, 'accessStore'])->name('access.store');
         Route::delete('/events/{event}/access/{membership}', [SmartEventController::class, 'accessRevoke'])->name('access.revoke');
         Route::post('/events/{event}/categories', [SmartEventController::class, 'categoryStore'])->name('categories.store');
