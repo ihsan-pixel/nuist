@@ -104,6 +104,27 @@ class AttendanceWorkflowService
         return $dateTime->format('H:i:s') < $pulangStart;
     }
 
+    /** Saat paling awal presensi pulang diterima, atau null bila sudah boleh. */
+    public function checkoutAllowedAt(?Presensi $presensi, Carbon $now): ?Carbon
+    {
+        if (!$presensi?->waktu_masuk) {
+            return null;
+        }
+
+        $allowedAt = $presensi->waktu_masuk->copy()->addMinutes((int) config('attendance.min_checkout_minutes', 30));
+
+        return $now->gte($presensi->waktu_masuk) && $now->lt($allowedAt) ? $allowedAt : null;
+    }
+
+    public function checkoutTooSoonMessage(?Presensi $presensi, Carbon $now): ?string
+    {
+        $allowedAt = $this->checkoutAllowedAt($presensi, $now);
+
+        return $allowedAt
+            ? 'Anda sudah presensi masuk pukul ' . $presensi->waktu_masuk->format('H.i') . '. Presensi pulang baru bisa dilakukan mulai pukul ' . $allowedAt->format('H.i') . '.'
+            : null;
+    }
+
     public function appendCheckoutNote(?string $keterangan, bool $isEarlyCheckout): string
     {
         $keterangan = trim((string) $keterangan);

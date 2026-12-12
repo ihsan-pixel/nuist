@@ -488,6 +488,10 @@ class PresensiController extends \App\Http\Controllers\Controller
             $isPresensiKeluar = $existingPresensi && $existingPresensi->waktu_masuk && !$existingPresensi->waktu_keluar;
         }
 
+        if ($isPresensiKeluar && $tooSoon = $this->attendanceWorkflowService->checkoutTooSoonMessage($existingPresensi, $now)) {
+            return response()->json(['success' => false, 'message' => $tooSoon], 400);
+        }
+
         // Check if entry presensi is attempted before allowed time
         if ($isPresensiMasuk && ! $isKaryawan) {
             if ($user->ketugasan === 'penjaga sekolah') {

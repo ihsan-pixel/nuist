@@ -361,6 +361,21 @@
             box-shadow: 0 8px 18px rgba(4, 63, 49, 0.18);
         }
 
+        .presensi-btn.is-pulang {
+            background: #b45309;
+        }
+
+        .presensi-masuk-info {
+            margin-top: 8px;
+            padding: 10px 12px;
+            border: 1px solid #f3c677;
+            border-radius: 10px;
+            background: #fff7e6;
+            color: #7a4a00;
+            font-size: 12px;
+            line-height: 1.5;
+        }
+
         .presensi-btn:disabled {
             background: #6c757d;
             box-shadow: none;
@@ -1853,11 +1868,20 @@
             } elseif ($presensiHariIni && $presensiHariIni->count() > 0) {
                 $showKeluar = $presensiHariIni->where('waktu_keluar', null)->count() > 0;
             }
+
+            // Presensi masuk yang belum ditutup: dipakai untuk label tombol dan jeda sebelum pulang.
+            $openMasuk = $isPenjagaSekolah
+                ? ($openPresensi ?? null)
+                : collect($presensiHariIni)->first(fn ($item) => $item->waktu_masuk && !$item->waktu_keluar);
+            $presensiLabel = $openMasuk ? 'Presensi Pulang' : ($showKeluar ? 'Presensi Sekarang' : 'Presensi Masuk');
+            $workflow = app(\App\Services\AttendanceWorkflowService::class);
+            $checkoutAllowedAt = $workflow->checkoutAllowedAt($openMasuk, now('Asia/Jakarta'));
+            $checkoutWaitSeconds = $checkoutAllowedAt ? (int) ceil(abs(now('Asia/Jakarta')->diffInSeconds($checkoutAllowedAt))) : 0;
         @endphp
 
         @php
             $isDisabled = false;
-            $buttonText = 'Presensi Sekarang';
+            $buttonText = $presensiLabel;
             $buttonIcon = 'check-circle';
             $verificationMode = $faceVerificationState['mode'] ?? 'selfie';
             $verificationLabel = $faceVerificationState['label'] ?? 'Selfie';
@@ -1874,7 +1898,7 @@
             } elseif ($isPenjagaSekolah) {
                 // For penjaga sekolah, always allow presensi
                 $isDisabled = false;
-                $buttonText = 'Presensi Sekarang';
+                $buttonText = $presensiLabel;
             } elseif ($isHoliday && !$hasApprovedPicketToday) {
                 $isDisabled = true;
                 $buttonText = 'Hari Libur - Presensi Ditutup';
@@ -1886,7 +1910,7 @@
             } elseif ($presensiHariIni && $presensiHariIni->count() > 0) {
                 $allComplete = $presensiHariIni->where('waktu_keluar', '!=', null)->count() == $presensiHariIni->count();
                 $isDisabled = $allComplete;
-                $buttonText = $allComplete ? 'Presensi Lengkap' : 'Presensi Sekarang';
+                $buttonText = $allComplete ? 'Presensi Lengkap' : $presensiLabel;
             }
         @endphp
 
@@ -1935,8 +1959,14 @@
         </div>
 
         <div class="form-section">
+            @if($openMasuk && !$isDisabled)
+                <div class="presensi-masuk-info" role="status">
+                    <strong>Anda sudah presensi masuk pukul {{ $openMasuk->waktu_masuk->format('H.i') }}.</strong>
+                    {{ $checkoutAllowedAt ? 'Presensi pulang bisa dilakukan mulai pukul '.$checkoutAllowedAt->format('H.i').'.' : 'Tombol di bawah untuk presensi pulang.' }}
+                </div>
+            @endif
             <button type="button" id="btn-presensi"
-                    class="presensi-btn"
+                    class="presensi-btn {{ $openMasuk ? 'is-pulang' : '' }}"
                     data-python-url="{{ $hasKiosk2Enrollment ? $pythonVerificationUrl : '' }}"
                     disabled
                     {{ $isDisabled ? 'disabled' : '' }}>
@@ -2479,6 +2509,10 @@ window.addEventListener('load', function() {
 
     // Presensi mode: apakah tombol saat ini adalah untuk keluar (checkout)
     const isPresensiKeluar = {{ isset($showKeluar) && $showKeluar ? 'true' : 'false' }};
+    const presensiLabel = @json($presensiLabel);
+    // Sisa jeda sebelum presensi pulang diterima, dihitung server agar tidak bergantung jam HP.
+    const checkoutWaitSeconds = {{ $checkoutWaitSeconds }};
+    const pageLoadedAt = performance.now();
     // Determine pulang start time to be used for early-check detection.
     // Prefer madrasah-specific overrides, else use controller-provided timeRanges
     let pulangStartStr = null;
@@ -2790,7 +2824,7 @@ window.addEventListener('load', function() {
 
                         // Enable presensi button early
                         if (!presensiActionLocked) {
-                            $('#btn-presensi').prop('disabled', false).html('<i class="bx bx-check-circle me-1"></i>Presensi Sekarang');
+                            $('#btn-presensi').prop('disabled', false).html('<i class="bx bx-check-circle me-1"></i>' + presensiLabel);
                         }
                     }
 
@@ -2871,7 +2905,7 @@ window.addEventListener('load', function() {
                     getAddressFromCoordinates(reading.latitude, reading.longitude);
 
                     if (!presensiActionLocked) {
-                        $('#btn-presensi').prop('disabled', false).html('<i class="bx bx-check-circle me-1"></i>Presensi Sekarang');
+                        $('#btn-presensi').prop('disabled', false).html('<i class="bx bx-check-circle me-1"></i>' + presensiLabel);
                     }
 
                     // Update UI with success message
@@ -4617,6 +4651,15 @@ window.addEventListener('load', function() {
     }
 
     $('#btn-presensi').click(async function() {
+        // Cegah scan wajah yang pasti ditolak karena baru saja presensi masuk.
+        if (checkoutWaitSeconds && (performance.now() - pageLoadedAt) / 1000 < checkoutWaitSeconds) {
+            showFormalErrorAlert(
+                'Presensi Masuk Sudah Tercatat',
+                @json($openMasuk && $checkoutAllowedAt ? 'Presensi pulang baru bisa dilakukan mulai pukul '.$checkoutAllowedAt->format('H.i').'.' : '')
+            );
+            return;
+        }
+
         if (faceScanRequired && !faceEnrollmentReady && !hasKiosk2Enrollment) {
             showFormalErrorAlert(
                 'Wajah Belum Terdaftar',

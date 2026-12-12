@@ -59,6 +59,10 @@ class SchoolKioskAttendanceService
         $existingPresensi = $this->findExistingPresensi($teacher, $school);
         $this->ensureNoPendingLatePermit($teacher, $today);
         $this->ensureModeAllowed($mode, $existingPresensi);
+        if ($mode === 'keluar' && $tooSoon = $this->attendanceWorkflowService->checkoutTooSoonMessage($existingPresensi, $now)) {
+            throw ValidationException::withMessages(['attendance' => $tooSoon]);
+        }
+
         $this->ensureAttendanceTimeAllowed($teacher, $school, $mode, $now, $existingPresensi, $payload);
 
         $locationValidation = $skipLocationValidation

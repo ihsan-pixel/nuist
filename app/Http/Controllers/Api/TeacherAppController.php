@@ -709,6 +709,11 @@ class TeacherAppController extends Controller
             ]);
         }
 
+        if ($validated['presensi_mode'] === 'keluar'
+            && $tooSoon = app(\App\Services\AttendanceWorkflowService::class)->checkoutTooSoonMessage($existingPresensi, $now)) {
+            throw ValidationException::withMessages(['attendance' => $tooSoon]);
+        }
+
         $this->ensureAttendanceTimeAllowed($user, $validated['presensi_mode'], $now, $existingPresensi, $validated);
 
         $locationValidation = $this->validateLocationForFakeGps(
