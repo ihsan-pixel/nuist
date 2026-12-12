@@ -38,6 +38,16 @@
 
                 <form method="GET" class="mt-3">
                     <div class="d-flex flex-column flex-lg-row gap-2 align-items-stretch align-items-lg-end">
+                        @if(auth()->user()->role === 'super_admin')
+                        <div class="flex-grow-1">
+                            <label class="form-label text-muted mb-1 small">Sekolah</label>
+                            <select name="madrasah_id" class="form-select" onchange="this.form.submit()">
+                                @foreach(\App\Models\Madrasah::orderBy('name')->get(['id', 'name']) as $school)
+                                    <option value="{{ $school->id }}" @selected((int) $schoolId === $school->id)>{{ $school->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @endif
                         <div class="flex-grow-1">
                             <label class="form-label text-muted mb-1 small">Tanggal</label>
                             <input type="date" name="date" class="form-control" value="{{ $selectedDate->format('Y-m-d') }}">

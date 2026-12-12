@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Holiday;
+use App\Models\Madrasah;
 use App\Models\TeachingAttendance;
 use App\Models\TeachingSchedule;
 use App\Models\User;
@@ -25,16 +26,31 @@ class MonitorJurnalMengajarController extends Controller
     {
         $user = Auth::user();
 
-        if (!$user || $user->role !== 'admin') {
+        if (!$user || !in_array($user->role, ['admin', 'super_admin'], true)) {
             abort(403, 'Unauthorized.');
         }
 
         return $user;
     }
 
+    /** Admin terkunci ke sekolahnya; super admin memilih sekolah lewat filter. */
+    private function resolveSchoolId(User $user, Request $request): ?int
+    {
+        if ($user->role === 'admin') {
+            return $user->madrasah_id;
+        }
+
+        $requested = (int) $request->input('madrasah_id');
+
+        return Madrasah::whereKey($requested)->exists()
+            ? $requested
+            : Madrasah::orderBy('name')->value('id');
+    }
+
     public function index(Request $request)
     {
         $user = $this->ensureAdmin();
+        $schoolId = $this->resolveSchoolId($user, $request);
 
         $selectedDate = $request->filled('date')
             ? Carbon::parse($request->input('date'), 'Asia/Jakarta')
@@ -57,7 +73,7 @@ class MonitorJurnalMengajarController extends Controller
         $selectedDayDate = null;
 
         $scheduleQuery = TeachingSchedule::with(['teacher'])
-            ->where('school_id', $user->madrasah_id);
+            ->where('school_id', $schoolId);
 
         if ($selectedClass !== '') {
             $scheduleQuery->where(function ($q) use ($selectedClass) {
@@ -84,8 +100,8 @@ class MonitorJurnalMengajarController extends Controller
             ->keyBy(fn (Holiday $holiday) => $holiday->getRawOriginal('date'));
 
         $recordsQuery = TeachingAttendance::with(['teachingSchedule.teacher', 'teachingSchedule.school', 'academicCalendarEvent'])
-            ->whereHas('teachingSchedule', function ($q) use ($user) {
-                $q->where('school_id', $user->madrasah_id);
+            ->whereHas('teachingSchedule', function ($q) use ($schoolId) {
+                $q->where('school_id', $schoolId);
             })
             ->whereBetween('tanggal', [$weekStart->toDateString(), $effectiveEnd->toDateString()])
             ->orderBy('tanggal', 'desc')
@@ -216,7 +232,7 @@ class MonitorJurnalMengajarController extends Controller
             'total_libur' => $holidaySessions->count(),
             'total_belum_jurnal' => $missingJournals->count(),
             'total_guru' => User::where('role', 'tenaga_pendidik')
-                ->where('madrasah_id', $user->madrasah_id)
+                ->where('madrasah_id', $schoolId)
                 ->count(),
             'week_label' => $weekStart->locale('id')->isoFormat('D MMMM YYYY') . ' - ' . $effectiveEnd->locale('id')->isoFormat('D MMMM YYYY'),
         ];
@@ -247,7 +263,8 @@ class MonitorJurnalMengajarController extends Controller
             'approvedEventNote',
             'missingJournals',
             'dailyRecaps',
-            'availableClasses'
+            'availableClasses',
+            'schoolId'
         ));
     }
 
