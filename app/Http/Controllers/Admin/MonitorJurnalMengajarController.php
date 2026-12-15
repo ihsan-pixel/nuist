@@ -11,6 +11,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Barryvdh\DomPDF\Facade\Pdf;
 use App\Services\AcademicCalendarEventService;
 use App\Services\ApprovedIzinSyncService;
 use App\Services\ExternalTeachingPermissionService;
@@ -266,6 +267,37 @@ class MonitorJurnalMengajarController extends Controller
             'availableClasses',
             'schoolId'
         ));
+    }
+
+    public function exportPdf(Request $request)
+    {
+        $user = $this->ensureAdmin();
+        $schoolId = $this->resolveSchoolId($user, $request);
+        $period = $request->input('period', 'weekly');
+        $anchor = Carbon::parse($request->input('date', Carbon::today('Asia/Jakarta')->toDateString()), 'Asia/Jakarta');
+        if ($period === 'monthly') {
+            $start = $anchor->copy()->startOfMonth(); $end = $anchor->copy()->endOfMonth();
+            $periodLabel = $anchor->locale('id')->isoFormat('MMMM YYYY');
+        } elseif ($period === 'custom') {
+            if (!$request->filled(['start_date', 'end_date'])) {
+                return back()->withErrors(['start_date' => 'Tanggal mulai dan tanggal akhir wajib diisi.'])->withInput();
+            }
+            $start = Carbon::parse($request->input('start_date'), 'Asia/Jakarta')->startOfDay();
+            $end = Carbon::parse($request->input('end_date'), 'Asia/Jakarta')->endOfDay();
+            if ($start->gt($end)) return back()->withErrors(['end_date' => 'Tanggal akhir harus sama atau setelah tanggal mulai.'])->withInput();
+            $periodLabel = $start->locale('id')->isoFormat('D MMMM YYYY').' - '.$end->locale('id')->isoFormat('D MMMM YYYY');
+        } else {
+            $start = $anchor->copy()->startOfWeek(Carbon::MONDAY)->startOfDay(); $end = $start->copy()->addDays(5)->endOfDay();
+            $periodLabel = $start->locale('id')->isoFormat('D MMMM YYYY').' - '.$end->locale('id')->isoFormat('D MMMM YYYY');
+        }
+        $selectedClass = trim((string) $request->input('class_name', ''));
+        $query = TeachingAttendance::with(['teachingSchedule.teacher', 'teachingSchedule.school'])
+            ->whereHas('teachingSchedule', fn ($q) => $q->where('school_id', $schoolId))
+            ->whereBetween('tanggal', [$start->toDateString(), $end->toDateString()])->orderBy('tanggal')->orderBy('waktu');
+        if ($selectedClass !== '') $query->whereHas('teachingSchedule', fn ($q) => $q->whereRaw('LOWER(class_name) = ?', [mb_strtolower($selectedClass)])->orWhereJsonContains('class_names', $selectedClass));
+        $records = $query->get();
+        $summary = ['total' => $records->count(), 'hadir' => $records->where('status', '!=', 'izin')->count(), 'izin' => $records->where('status', 'izin')->count(), 'teachers' => $records->pluck('teachingSchedule.teacher.name')->filter()->unique()->count()];
+        return Pdf::loadView('pdf.admin-jurnal-mengajar', compact('records', 'periodLabel', 'summary', 'selectedClass', 'user'))->setPaper('a4', 'landscape')->download('laporan-jurnal-mengajar-'.$start->format('Ymd').'-'.$end->format('Ymd').'.pdf');
     }
 
     private function activeJournalIzinForSchedule(TeachingSchedule $schedule, Carbon $date)

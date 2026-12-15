@@ -67,6 +67,18 @@
                     </div>
                 </form>
 
+                <form method="GET" action="{{ route('admin.monitor-jurnal-mengajar.export-pdf') }}" class="mt-3 pt-3 border-top">
+                    @if(auth()->user()->role === 'super_admin')<input type="hidden" name="madrasah_id" value="{{ $schoolId }}">@endif
+                    <div class="d-flex flex-column flex-lg-row gap-2 align-items-stretch align-items-lg-end">
+                        <div class="flex-grow-1"><label for="export-period" class="form-label text-muted mb-1 small">Periode laporan PDF</label><select name="period" id="export-period" class="form-select"><option value="weekly">Mingguan</option><option value="monthly">Bulanan</option><option value="custom">Rentang tanggal</option></select></div>
+                        <div class="flex-grow-1"><label for="export-date" class="form-label text-muted mb-1 small">Tanggal acuan</label><input type="date" name="date" id="export-date" class="form-control" value="{{ $selectedDate->format('Y-m-d') }}"></div>
+                        <div class="flex-grow-1 d-none" id="custom-dates"><label for="start-date" class="form-label text-muted mb-1 small">Mulai</label><input type="date" name="start_date" id="start-date" class="form-control"></div>
+                        <div class="flex-grow-1 d-none" id="custom-end-date"><label for="end-date" class="form-label text-muted mb-1 small">Sampai</label><input type="date" name="end_date" id="end-date" class="form-control"></div>
+                        <input type="hidden" name="class_name" value="{{ $selectedClass }}"><div class="d-grid" style="min-width: 160px"><button type="submit" class="btn btn-outline-success fw-semibold"><i class="bx bxs-file-pdf me-1" aria-hidden="true"></i>Export PDF</button></div>
+                    </div>
+                </form>
+                <script>document.getElementById('export-period')?.addEventListener('change',function(){const c=this.value==='custom';document.getElementById('custom-dates')?.classList.toggle('d-none',!c);document.getElementById('custom-end-date')?.classList.toggle('d-none',!c);document.getElementById('start-date')?.toggleAttribute('required',c);document.getElementById('end-date')?.toggleAttribute('required',c);});</script>
+
                 <div class="d-flex gap-2 mt-3 pb-1 overflow-auto" style="scrollbar-width: thin;">
                     @foreach($weekDays as $day)
                         @php
