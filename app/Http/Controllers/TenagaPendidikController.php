@@ -21,6 +21,11 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use DataTables;
+use BaconQrCode\Renderer\Image\SvgImageBackEnd;
+use BaconQrCode\Renderer\ImageRenderer;
+use BaconQrCode\Renderer\RendererStyle\RendererStyle;
+use BaconQrCode\Writer;
+use BaconQrCode\Common\ErrorCorrectionLevel;
 
 class TenagaPendidikController extends Controller
 {
@@ -87,6 +92,7 @@ class TenagaPendidikController extends Controller
 
         $query = $this->tenagaPendidikDataQuery($user);
         $isAdmin = trim(strtolower($user->role)) === 'admin';
+        $isSuperAdmin = trim(strtolower($user->role)) === 'super_admin';
 
         return DataTables::eloquent($query)
             ->addIndexColumn()
@@ -100,6 +106,17 @@ class TenagaPendidikController extends Controller
             ->editColumn('ketugasan', fn ($row) => $row->ketugasan ?: '-')
             ->editColumn('mengajar', fn ($row) => $row->mengajar ?: '-')
             ->editColumn('alamat', fn ($row) => $row->alamat ?: '-')
+            ->addColumn('qr', function ($row) use ($isSuperAdmin) {
+                if (! $isSuperAdmin) {
+                    return '';
+                }
+
+                $uri = $this->identityQrDataUri($row->nuist_id);
+
+                return $uri
+                    ? sprintf('<button type="button" class="btn btn-sm btn-light border show-qr-btn p-1" data-id="%d" title="Lihat QR"><img src="%s" alt="QR" width="48" height="48"></button>', $row->id, e($uri))
+                    : '<span class="text-muted">-</span>';
+            })
             ->addColumn('avatar_url', function ($row) {
                 return $row->avatar ? asset('storage/' . $row->avatar) : null;
             })
@@ -152,8 +169,34 @@ class TenagaPendidikController extends Controller
             ->filterColumn('status_kepegawaian_name', function ($query, $keyword) {
                 $query->where('status_kepegawaian.name', 'like', '%' . $keyword . '%');
             })
-            ->rawColumns(['action'])
+            ->rawColumns(['action', 'qr'])
             ->toJson();
+    }
+
+    private function identityQrDataUri(?string $nuistId): ?string
+    {
+        if (blank($nuistId)) {
+            return null;
+        }
+
+        $size = 240;
+        $writer = new Writer(new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd()));
+        $svg = $writer->writeString((string) $nuistId, 'ISO-8859-1', ErrorCorrectionLevel::H());
+
+        $logoPath = public_path('images/logo-maarif-nu-qr.png');
+        if (is_file($logoPath)) {
+            $logoSize = (int) round($size * 0.22);
+            $boxSize = $logoSize + 10;
+            $boxPos = ($size - $boxSize) / 2;
+            $logoPos = ($size - $logoSize) / 2;
+            $overlay = sprintf(
+                '<rect x="%1$s" y="%1$s" width="%2$d" height="%2$d" rx="6" fill="#fff"/><image x="%3$s" y="%3$s" width="%4$d" height="%4$d" preserveAspectRatio="xMidYMid meet" href="data:image/png;base64,%5$s"/>',
+                $boxPos, $boxSize, $logoPos, $logoSize, base64_encode(file_get_contents($logoPath))
+            );
+            $svg = str_replace('</svg>', $overlay . '</svg>', $svg);
+        }
+
+        return 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
 
     public function exportSchoolSummary()

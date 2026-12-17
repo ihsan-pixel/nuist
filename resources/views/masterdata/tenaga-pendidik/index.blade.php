@@ -211,6 +211,7 @@
                         <th>Ketugasan</th>
                         <th>Mengajar</th>
                         <th>Alamat</th>
+                        @if($isSuperAdmin)<th>QR ID</th>@endif
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -254,6 +255,27 @@
         </div>
     </div>
 </div>
+
+@if($isSuperAdmin)
+<div class="modal fade" id="modalQrTP" tabindex="-1">
+    <div class="modal-dialog modal-sm modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">QR Identitas</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body text-center">
+                <img id="qrIdImg" src="" alt="QR Identitas" class="img-fluid mb-2" style="max-width:240px;background:#fff">
+                <div class="fw-semibold" id="qrIdName"></div>
+                <div class="text-muted small" id="qrIdNumber"></div>
+            </div>
+            <div class="modal-footer">
+                <a id="qrIdDownload" class="btn btn-primary" href="#" download>Unduh QR</a>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 
 <div class="modal fade" id="modalViewTP" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -1089,6 +1111,7 @@
                     { data: 'ketugasan', name: 'users.ketugasan' },
                     { data: 'mengajar', name: 'users.mengajar' },
                     { data: 'alamat', name: 'users.alamat' },
+                    ...(isSuperAdmin ? [{ data: 'qr', name: 'qr', searchable: false, orderable: false }] : []),
                     { data: 'action', name: 'action', searchable: false, orderable: false }
                 ],
                 buttons: ["copy", "excel", "pdf", "print", "colvis"],
@@ -1107,6 +1130,23 @@
                 (json.data || []).forEach((item) => {
                     rowDataMap[item.id] = item;
                 });
+            });
+
+            $(document).on('click', '.show-qr-btn', function () {
+                const data = rowDataMap[$(this).data('id')];
+                const qrUrl = $(this).find('img').attr('src');
+                if (!data || !qrUrl) {
+                    return;
+                }
+
+                $('#qrIdImg').attr('src', qrUrl);
+                $('#qrIdName').text(data.nama_dengan_gelar || data.name || '');
+                $('#qrIdNumber').text(data.nuist_id || '');
+                $('#qrIdDownload').attr({
+                    href: qrUrl,
+                    download: 'qr-' + (data.nuist_id || data.id) + '.svg'
+                });
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQrTP')).show();
             });
 
             $(document).on('click', '.view-tenaga-pendidik-btn', function () {
