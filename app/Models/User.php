@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
@@ -84,7 +85,29 @@ class User extends Authenticatable implements MustVerifyEmail
             if (empty($user->nuist_id)) {
                 $user->nuist_id = str_pad(mt_rand(0, 999999), 6, '0', STR_PAD_LEFT);
             }
+
+            if (empty($user->qr_token) && Schema::hasColumn('users', 'qr_token')) {
+                $user->qr_token = static::generateQrToken();
+            }
         });
+    }
+
+    /**
+     * Token acak untuk QR identitas, format NU-XXXX-XXXX-XXXX (tanpa karakter yang mudah tertukar).
+     */
+    public static function generateQrToken(): string
+    {
+        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+        do {
+            $chars = '';
+            for ($i = 0; $i < 12; $i++) {
+                $chars .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $token = 'NU-' . implode('-', str_split($chars, 4));
+        } while (static::query()->where('qr_token', $token)->exists());
+
+        return $token;
     }
 
     public function getNamaDenganGelarAttribute(): string

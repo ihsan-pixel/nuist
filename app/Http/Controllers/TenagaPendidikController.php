@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -115,12 +116,13 @@ class TenagaPendidikController extends Controller
             ->editColumn('ketugasan', fn ($row) => $row->ketugasan ?: '-')
             ->editColumn('mengajar', fn ($row) => $row->mengajar ?: '-')
             ->editColumn('alamat', fn ($row) => $row->alamat ?: '-')
+            ->addColumn('qr_token_display', fn ($row) => $isSuperAdmin ? ($row->qr_token ?: '-') : '')
             ->addColumn('qr', function ($row) use ($isSuperAdmin) {
                 if (! $isSuperAdmin) {
                     return '';
                 }
 
-                $uri = $this->identityQrDataUri($row->nuist_id);
+                $uri = $this->identityQrDataUri($row->qr_token ?: $row->nuist_id);
 
                 return $uri
                     ? sprintf('<button type="button" class="btn btn-sm btn-light border show-qr-btn p-1" data-id="%d" title="Lihat QR"><img src="%s" alt="QR" width="48" height="48"></button>', $row->id, e($uri))
@@ -620,6 +622,7 @@ class TenagaPendidikController extends Controller
                 'users.gelar',
                 'users.email',
                 'users.nuist_id',
+                ...(Schema::hasColumn('users', 'qr_token') ? ['users.qr_token'] : []),
                 'users.kartanu',
                 'users.nip',
                 'users.nuptk',

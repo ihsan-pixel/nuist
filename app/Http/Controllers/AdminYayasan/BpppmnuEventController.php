@@ -16,6 +16,7 @@ use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
@@ -285,7 +286,16 @@ class BpppmnuEventController extends Controller
     public function scanMember(Request $request, BpppmnuEvent $event, BpppmnuAttendanceService $service)
     {
         $data = $request->validate(['nuist_id' => 'required|string|max:100']);
-        $member = User::where('nuist_id', $data['nuist_id'])->where('is_active', true)->first();
+        $code = trim($data['nuist_id']);
+        $member = User::query()
+            ->where(function ($query) use ($code) {
+                $query->where('nuist_id', $code);
+                if (Schema::hasColumn('users', 'qr_token')) {
+                    $query->orWhere('qr_token', strtoupper($code));
+                }
+            })
+            ->where('is_active', true)
+            ->first();
         abort_unless($member, 404, 'Barcode peserta tidak dikenali.');
         $result = $service->recordMember($member, $event);
         return response()->json(['message' => $result['duplicate'] ? 'Peserta sudah tercatat hadir.' : 'Presensi peserta berhasil dicatat.', 'name' => $member->name, 'attended_at' => $result['attendance']->attended_at->format('d-m-Y H:i:s').' WIB', 'duplicate' => $result['duplicate']]);

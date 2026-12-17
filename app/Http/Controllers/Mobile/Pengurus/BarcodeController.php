@@ -32,7 +32,7 @@ class BarcodeController extends Controller
             new SvgImageBackEnd()
         );
         $writer = new Writer($renderer);
-        $qrCodeSvg = $writer->writeString($currentUser->nuist_id);
+        $qrCodeSvg = $writer->writeString($currentUser->qr_token ?: $currentUser->nuist_id);
 
         // Convert SVG to base64 data URI
         $qrCodeDataUri = 'data:image/svg+xml;base64,' . base64_encode($qrCodeSvg);

@@ -211,7 +211,7 @@
                         <th>Ketugasan</th>
                         <th>Mengajar</th>
                         <th>Alamat</th>
-                        @if($isSuperAdmin)<th>QR ID</th>@endif
+                        @if($isSuperAdmin)<th>Token QR</th><th>QR ID</th>@endif
                         <th>Action</th>
                     </tr>
                 </thead>
@@ -1111,7 +1111,7 @@
                     { data: 'ketugasan', name: 'users.ketugasan' },
                     { data: 'mengajar', name: 'users.mengajar' },
                     { data: 'alamat', name: 'users.alamat' },
-                    ...(isSuperAdmin ? [{ data: 'qr', name: 'qr', searchable: false, orderable: false }] : []),
+                    ...(isSuperAdmin ? [{ data: 'qr_token_display', name: 'users.qr_token', searchable: false, orderable: false, render: (v) => v && v !== '-' ? '<code>' + v + '</code>' : '-' }, { data: 'qr', name: 'qr', searchable: false, orderable: false }] : []),
                     { data: 'action', name: 'action', searchable: false, orderable: false }
                 ],
                 buttons: ["copy", "excel", "pdf", "print", "colvis"],
@@ -1141,10 +1141,10 @@
 
                 $('#qrIdImg').attr('src', qrUrl);
                 $('#qrIdName').text(data.nama_dengan_gelar || data.name || '');
-                $('#qrIdNumber').text(data.nuist_id || '');
+                $('#qrIdNumber').text(data.qr_token_display || data.nuist_id || '');
                 $('#qrIdDownload').attr({
                     href: qrUrl,
-                    download: 'qr-' + (data.nuist_id || data.id) + '.svg'
+                    download: 'qr-' + (data.qr_token_display || data.nuist_id || data.id) + '.svg'
                 });
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('modalQrTP')).show();
             });
