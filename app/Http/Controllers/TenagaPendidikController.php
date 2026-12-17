@@ -34,8 +34,6 @@ use BaconQrCode\Renderer\Eye\SimpleCircleEye;
 use BaconQrCode\Renderer\Module\RoundnessModule;
 use BaconQrCode\Renderer\RendererStyle\EyeFill;
 use BaconQrCode\Renderer\RendererStyle\Fill;
-use BaconQrCode\Renderer\RendererStyle\Gradient;
-use BaconQrCode\Renderer\RendererStyle\GradientType;
 
 class TenagaPendidikController extends Controller
 {
@@ -191,14 +189,13 @@ class TenagaPendidikController extends Controller
         }
 
         $size = 240;
-        $darkGreen = new Rgb(5, 70, 40);
-        $gold = new Rgb(201, 162, 39);
-        $fill = Fill::withForegroundGradient(
+        $black = new Rgb(0, 0, 0);
+        $fill = Fill::withForegroundColor(
             new Rgb(255, 255, 255),
-            new Gradient($darkGreen, new Rgb(22, 150, 85), GradientType::DIAGONAL()),
-            new EyeFill($darkGreen, $gold),
-            new EyeFill($darkGreen, $gold),
-            new EyeFill($darkGreen, $gold)
+            $black,
+            new EyeFill($black, $black),
+            new EyeFill($black, $black),
+            new EyeFill($black, $black)
         );
         $eye = new CompositeEye(new ModuleEye(new RoundnessModule(RoundnessModule::MEDIUM)), SimpleCircleEye::instance());
         $style = new RendererStyle($size, 2, new RoundnessModule(0.8), $eye, $fill);
@@ -218,7 +215,7 @@ class TenagaPendidikController extends Controller
             $svg = str_replace('</svg>', $overlay . '</svg>', $svg);
         }
 
-        $frame = sprintf('<rect x="3" y="3" width="%1$d" height="%1$d" rx="14" fill="none" stroke="#0a6e3f" stroke-width="3"/>', $size - 6);
+        $frame = sprintf('<rect x="3" y="3" width="%1$d" height="%1$d" rx="14" fill="none" stroke="#000" stroke-width="3"/>', $size - 6);
         $svg = str_replace('</svg>', $frame . '</svg>', $svg);
 
         return 'data:image/svg+xml;base64,' . base64_encode($svg);
