@@ -26,6 +26,15 @@ use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Renderer\Color\Rgb;
+use BaconQrCode\Renderer\Eye\CompositeEye;
+use BaconQrCode\Renderer\Eye\ModuleEye;
+use BaconQrCode\Renderer\Eye\SimpleCircleEye;
+use BaconQrCode\Renderer\Module\RoundnessModule;
+use BaconQrCode\Renderer\RendererStyle\EyeFill;
+use BaconQrCode\Renderer\RendererStyle\Fill;
+use BaconQrCode\Renderer\RendererStyle\Gradient;
+use BaconQrCode\Renderer\RendererStyle\GradientType;
 
 class TenagaPendidikController extends Controller
 {
@@ -180,12 +189,23 @@ class TenagaPendidikController extends Controller
         }
 
         $size = 240;
-        $writer = new Writer(new ImageRenderer(new RendererStyle($size, 1), new SvgImageBackEnd()));
+        $darkGreen = new Rgb(5, 70, 40);
+        $gold = new Rgb(201, 162, 39);
+        $fill = Fill::withForegroundGradient(
+            new Rgb(255, 255, 255),
+            new Gradient($darkGreen, new Rgb(22, 150, 85), GradientType::DIAGONAL()),
+            new EyeFill($darkGreen, $gold),
+            new EyeFill($darkGreen, $gold),
+            new EyeFill($darkGreen, $gold)
+        );
+        $eye = new CompositeEye(new ModuleEye(new RoundnessModule(RoundnessModule::MEDIUM)), SimpleCircleEye::instance());
+        $style = new RendererStyle($size, 2, new RoundnessModule(0.8), $eye, $fill);
+        $writer = new Writer(new ImageRenderer($style, new SvgImageBackEnd()));
         $svg = $writer->writeString((string) $nuistId, 'ISO-8859-1', ErrorCorrectionLevel::H());
 
         $logoPath = public_path('images/logo-maarif-nu-qr.png');
         if (is_file($logoPath)) {
-            $logoSize = (int) round($size * 0.22);
+            $logoSize = (int) round($size * 0.18);
             $boxSize = $logoSize + 10;
             $boxPos = ($size - $boxSize) / 2;
             $logoPos = ($size - $logoSize) / 2;
@@ -195,6 +215,9 @@ class TenagaPendidikController extends Controller
             );
             $svg = str_replace('</svg>', $overlay . '</svg>', $svg);
         }
+
+        $frame = sprintf('<rect x="3" y="3" width="%1$d" height="%1$d" rx="14" fill="none" stroke="#0a6e3f" stroke-width="3"/>', $size - 6);
+        $svg = str_replace('</svg>', $frame . '</svg>', $svg);
 
         return 'data:image/svg+xml;base64,' . base64_encode($svg);
     }
