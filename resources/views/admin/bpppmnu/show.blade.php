@@ -20,18 +20,24 @@
 <form method="post" action="{{ route('admin.agenda.cancel', $event) }}" onsubmit="return confirm('Batalkan kegiatan ini?')">@csrf<button class="btn btn-outline-danger">Batalkan Kegiatan</button></form>
 @endif
 </div></div></div>
+@if($sessions->isNotEmpty())
+<div class="card"><div class="card-body"><h3 class="h5 mb-3"><i class="bx bx-layer me-1 text-primary"></i>Sesi Presensi</h3>
+<ul class="nav nav-pills gap-2 flex-wrap">@foreach($sessions as $item)
+<li class="nav-item"><a class="nav-link border {{ $session?->id === $item->id ? 'active' : '' }}" href="{{ route('admin.agenda.show', ['event'=>$event,'sesi'=>$item->id]) }}">{{ $item->title }}<span class="d-block small opacity-75">{{ $item->attendance_open_at->format('d-m H:i') }}–{{ $item->attendance_close_at->format('H:i') }} · {{ $item->attendances_count + $item->guest_attendances_count }} hadir @if($item->isOpen()) · <strong>dibuka</strong>@endif</span></a></li>
+@endforeach</ul></div></div>
+@endif
 @if($event->status === 'published' && now()->betweenIncluded($event->attendance_open_at, $event->attendance_close_at))
 <div class="card"><div class="card-body">
-<h3 class="h5">Scan Barcode Peserta</h3><p class="text-muted small">Arahkan kamera ke barcode identitas pengurus yang terdaftar dalam agenda ini.</p>
+<h3 class="h5">Scan Barcode Peserta @if($session) <span class="badge bg-success fw-normal">{{ $session->title }}</span>@endif</h3><p class="text-muted small">Arahkan kamera ke barcode identitas pengurus yang terdaftar dalam agenda ini.</p>
 <video id="bpp-member-video" class="w-100 rounded bg-dark" style="max-height:320px" muted playsinline hidden></video>
 <div id="bpp-member-status" class="alert alert-secondary py-2" role="status">Kamera belum dibuka.</div>
-<a href="{{ route('admin.agenda.scanner', $event) }}" id="bpp-member-open" class="btn btn-primary" data-no-loader="true">Buka Kamera</a>
+<a href="{{ route('admin.agenda.scanner', array_filter(['event'=>$event,'sesi'=>$session?->id])) }}" id="bpp-member-open" class="btn btn-primary" data-no-loader="true">Buka Kamera</a>
 <button type="button" id="bpp-member-start" hidden aria-hidden="true"></button>
 <button type="button" id="bpp-member-stop" class="btn btn-outline-secondary" hidden>Tutup Kamera</button>
 </div></div>
 <script src="{{ asset('vendor/jsqr/jsQR.js') }}"></script>
 <script>
-(()=>{const v=document.getElementById('bpp-member-video'),s=document.getElementById('bpp-member-status'),b=document.getElementById('bpp-member-start'),x=document.getElementById('bpp-member-stop');let stream,timer,busy=false;const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});const msg=(t,ok=false)=>{s.textContent=t;s.className='alert py-2 '+(ok?'alert-success':'alert-secondary')};const stop=()=>{clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;v.hidden=true;x.hidden=true;b.disabled=false};const tick=async()=>{if(!stream||busy)return;if(v.readyState>=2){c.width=Math.min(v.videoWidth,800);c.height=Math.round(v.videoHeight*c.width/v.videoWidth);g.drawImage(v,0,0,c.width,c.height);const q=window.jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});if(q){busy=true;stop();msg('Mencatat presensi…');try{const r=await fetch('{{ route('admin.agenda.scan-member',$event) }}',{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({nuist_id:q.data.trim()})});const d=await r.json();if(!r.ok)throw new Error(d.message||'Barcode tidak dapat diproses.');msg(d.message+' '+d.name+' · '+d.attended_at,true);if(window.Swal)Swal.fire({icon:'success',title:'Presensi berhasil',text:d.message+' '+d.name,confirmButtonText:'OK',confirmButtonColor:'#00553f'}).then(()=>location.reload());else setTimeout(()=>location.reload(),1200)}catch(e){busy=false;msg(e.message)}}}timer=setTimeout(tick,180)};b.addEventListener('click',async()=>{try{busy=false;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=stream;v.hidden=false;x.hidden=false;b.disabled=true;msg('Arahkan kamera ke barcode peserta.');await v.play();tick()}catch(e){msg('Kamera tidak dapat dibuka. Pastikan izin kamera diberikan.')}});x.addEventListener('click',stop)})();
+(()=>{const v=document.getElementById('bpp-member-video'),s=document.getElementById('bpp-member-status'),b=document.getElementById('bpp-member-start'),x=document.getElementById('bpp-member-stop');let stream,timer,busy=false;const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});const msg=(t,ok=false)=>{s.textContent=t;s.className='alert py-2 '+(ok?'alert-success':'alert-secondary')};const stop=()=>{clearTimeout(timer);stream?.getTracks().forEach(t=>t.stop());stream=null;v.srcObject=null;v.hidden=true;x.hidden=true;b.disabled=false};const tick=async()=>{if(!stream||busy)return;if(v.readyState>=2){c.width=Math.min(v.videoWidth,800);c.height=Math.round(v.videoHeight*c.width/v.videoWidth);g.drawImage(v,0,0,c.width,c.height);const q=window.jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,{inversionAttempts:'dontInvert'});if(q){busy=true;stop();msg('Mencatat presensi…');try{const r=await fetch('{{ route('admin.agenda.scan-member',$event) }}',{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'},body:JSON.stringify({nuist_id:q.data.trim(),session_id:@json($session?->id)})});const d=await r.json();if(!r.ok)throw new Error(d.message||'Barcode tidak dapat diproses.');msg(d.message+' '+d.name+' · '+d.attended_at,true);if(window.Swal)Swal.fire({icon:'success',title:'Presensi berhasil',text:d.message+' '+d.name,confirmButtonText:'OK',confirmButtonColor:'#00553f'}).then(()=>location.reload());else setTimeout(()=>location.reload(),1200)}catch(e){busy=false;msg(e.message)}}}timer=setTimeout(tick,180)};b.addEventListener('click',async()=>{try{busy=false;stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});v.srcObject=stream;v.hidden=false;x.hidden=false;b.disabled=true;msg('Arahkan kamera ke barcode peserta.');await v.play();tick()}catch(e){msg('Kamera tidak dapat dibuka. Pastikan izin kamera diberikan.')}});x.addEventListener('click',stop)})();
 </script>
 @endif
 <div class="row g-3 mb-3">
@@ -39,7 +45,7 @@
 <div class="col-6 col-lg-3"><div class="card summary-card h-100 mb-0"><div class="card-body"><div class="text-muted">{{ $label }}</div><strong data-recap-metric="{{ $metric }}">{{ $value }}</strong></div></div></div>
 @endforeach
 </div>
-<div class="card"><div class="card-body"><div class="d-flex justify-content-between align-items-center mb-3 gap-2"><div><h3 class="h5 mb-0">Rekap Kehadiran</h3><small id="recap-live-status" class="text-success">● Pembaruan otomatis aktif</small></div><a href="{{ route('admin.agenda.export', $event) }}" class="btn btn-success btn-sm">Export Excel</a></div>
+<div class="card"><div class="card-body"><div class="d-flex justify-content-between align-items-center mb-3 gap-2"><div><h3 class="h5 mb-0">Rekap Kehadiran</h3><small id="recap-live-status" class="text-success">● Pembaruan otomatis aktif</small></div><a href="{{ route('admin.agenda.export', array_filter(['event'=>$event,'sesi'=>$session?->id])) }}" class="btn btn-success btn-sm">Export Excel</a></div>
 <div class="table-responsive"><table class="table table-bordered dt-responsive nowrap w-100"><thead class="table-light"><tr><th>Nama</th><th>Kategori</th><th>ID NUIST</th><th>Jabatan/Instansi</th><th>Status</th><th>Waktu hadir (WIB)</th></tr></thead><tbody id="recap-table-body">
 @forelse($recap['rows'] as $row)<tr><td>{{ $row->name }}</td><td>{{ $row->participant_type }}</td><td>{{ $row->nuist_id ?: '—' }}</td><td>{{ $row->jabatan ?: '—' }}</td><td>{{ $row->status }}</td><td>{{ $row->attended_at ?: '—' }}</td></tr>@empty<tr><td colspan="6">Belum ada peserta.</td></tr>@endforelse
 </tbody></table></div><small class="text-muted">Seluruh peserta terdaftar dan tamu undangan ditampilkan. Status diperbarui setelah presensi berhasil dicatat.</small></div></div>
@@ -60,7 +66,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (loading || document.hidden) return;
         loading = true;
         try {
-            const response = await fetch(@json(route('admin.agenda.recap-status', $event)), {
+            const response = await fetch(@json(route('admin.agenda.recap-status', array_filter(['event'=>$event,'sesi'=>$session?->id]))), {
                 headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
                 cache: 'no-store'
             });

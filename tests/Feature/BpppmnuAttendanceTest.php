@@ -66,6 +66,7 @@ class BpppmnuAttendanceTest extends TestCase
         (require database_path('migrations/2026_10_10_000001_add_public_attendance_to_bpppmnu_events.php'))->up();
         (require database_path('migrations/2026_10_10_000002_create_bpppmnu_event_guest_invitations.php'))->up();
         (require database_path('migrations/2026_10_11_000001_add_single_use_fields_to_bpppmnu_event_qr_tokens.php'))->up();
+        (require database_path('migrations/2026_12_19_000001_create_bpppmnu_event_sessions.php'))->up();
         $this->member = $this->user('pengurus_bpppmnu');
         DB::table('bpppmnu_members')->insert([
             'user_id' => $this->member->id,
@@ -798,5 +799,91 @@ class BpppmnuAttendanceTest extends TestCase
         } finally {
             unlink($file);
         }
+    }
+
+    private function makeSessions(): array
+    {
+        $first = $this->event->sessions()->create(['title' => 'Sesi 1', 'start_at' => now(), 'end_at' => now()->addHour(), 'attendance_open_at' => now()->subHour(), 'attendance_close_at' => now()->addMinutes(30)]);
+        $second = $this->event->sessions()->create(['title' => 'Sesi 2', 'start_at' => now()->addHours(2), 'end_at' => now()->addHours(3), 'attendance_open_at' => now()->addHours(2), 'attendance_close_at' => now()->addHours(3)]);
+
+        return [$first, $second];
+    }
+
+    public function test_event_with_sessions_records_one_attendance_per_session(): void
+    {
+        [$first, $second] = $this->makeSessions();
+        $service = app(BpppmnuAttendanceService::class);
+        $invitation = $this->event->invitations()->first();
+
+        $result = $service->recordPublicRegistered($invitation, $this->event, $this->token);
+        $this->assertFalse($result['duplicate']);
+        $this->assertSame($first->id, $result['attendance']->session_id);
+        $this->assertTrue($service->recordPublicRegistered($invitation, $this->event, $this->token)['duplicate']);
+
+        $this->travelTo(now()->addHours(2)->addMinute());
+        $again = $service->recordPublicRegistered($invitation, $this->event, $this->token);
+        $this->assertFalse($again['duplicate']);
+        $this->assertSame($second->id, $again['attendance']->session_id);
+        $this->assertSame(2, $this->event->attendances()->count());
+    }
+
+    public function test_session_window_is_enforced_between_sessions(): void
+    {
+        $this->makeSessions();
+        $service = app(BpppmnuAttendanceService::class);
+        $invitation = $this->event->invitations()->first();
+
+        // Sesi 1 sudah ditutup dan sesi 2 belum dibuka, meski jendela event masih terbuka.
+        $this->travelTo(now()->addHour());
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $service->recordPublicRegistered($invitation, $this->event, $this->token);
+    }
+
+    public function test_closed_session_cannot_be_chosen_explicitly(): void
+    {
+        [$first, $second] = $this->makeSessions();
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(BpppmnuAttendanceService::class)->recordPublicRegistered($this->event->invitations()->first(), $this->event, $this->token, null, null, $second->id);
+    }
+
+    public function test_overlapping_open_sessions_require_a_choice(): void
+    {
+        [$first] = $this->makeSessions();
+        $other = $this->event->sessions()->create(['title' => 'Sesi Paralel', 'start_at' => now(), 'end_at' => now()->addHour(), 'attendance_open_at' => now()->subMinutes(10), 'attendance_close_at' => now()->addHour()]);
+        $service = app(BpppmnuAttendanceService::class);
+        $invitation = $this->event->invitations()->first();
+
+        try {
+            $service->recordPublicRegistered($invitation, $this->event, $this->token);
+            $this->fail('Presensi tanpa memilih sesi seharusnya ditolak.');
+        } catch (\Illuminate\Validation\ValidationException) {
+        }
+        $result = $service->recordPublicRegistered($invitation, $this->event, $this->token, null, null, $other->id);
+        $this->assertSame($other->id, $result['attendance']->session_id);
+    }
+
+    public function test_recap_is_scoped_per_session(): void
+    {
+        [$first, $second] = $this->makeSessions();
+        app(BpppmnuAttendanceService::class)->recordPublicRegistered($this->event->invitations()->first(), $this->event, $this->token);
+        $reports = app(BpppmnuReportService::class);
+
+        $this->assertSame(1, $reports->recap($this->event, $first)['present']);
+        $this->assertSame(0, $reports->recap($this->event, $second)['present']);
+    }
+
+    public function test_event_without_sessions_keeps_single_window_behaviour(): void
+    {
+        $result = app(BpppmnuAttendanceService::class)->recordPublicRegistered($this->event->invitations()->first(), $this->event, $this->token);
+        $this->assertNull($result['attendance']->session_id);
+        $this->assertTrue(app(BpppmnuAttendanceService::class)->recordPublicRegistered($this->event->invitations()->first(), $this->event, $this->token)['duplicate']);
+    }
+
+    public function test_session_attendance_is_linked_to_its_own_session(): void
+    {
+        [$first, $second] = $this->makeSessions();
+        app(BpppmnuAttendanceService::class)->recordPublicRegistered($this->event->invitations()->first(), $this->event, $this->token);
+        $this->assertTrue($first->attendances()->exists());
+        $this->assertFalse($second->attendances()->exists());
     }
 }

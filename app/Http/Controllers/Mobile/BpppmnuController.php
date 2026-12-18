@@ -105,8 +105,10 @@ class BpppmnuController extends Controller
         if (($data['status'] ?? null) === 'tidak_hadir') {
             $query->whereNull('a.attended_at');
         }
-        $history = $query->orderByDesc('e.start_at')
-            ->select(['e.id', 'e.name', 'e.start_at', 'e.attendance_close_at', 'a.attended_at'])
+        // Event bersesi punya satu baris presensi per sesi; ringkas jadi satu baris per event.
+        $history = $query->groupBy('e.id', 'e.name', 'e.start_at', 'e.attendance_close_at')
+            ->orderByDesc('e.start_at')
+            ->selectRaw('e.id, e.name, e.start_at, e.attendance_close_at, MIN(a.attended_at) as attended_at')
             ->paginate(20)->withQueryString();
         $history->getCollection()->transform(function ($row) {
             $row->status = $row->attended_at

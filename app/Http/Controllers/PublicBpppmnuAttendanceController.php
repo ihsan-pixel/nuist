@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\BpppmnuEventGuestAttendance;
 use App\Models\BpppmnuEventGuestInvitation;
 use App\Models\BpppmnuEventInvitation;
 use App\Services\BpppmnuAttendanceService;
@@ -28,8 +27,10 @@ class PublicBpppmnuAttendanceController extends Controller
         }
         $nonce = Str::random(48);
         $request->session()->put($this->nonceKey($token), $nonce);
+        $sessions = $event->sessions()->get();
+        $openSessions = $sessions->filter(fn ($session) => $session->isOpen())->values();
 
-        return response()->view('public.bpppmnu-attendance.show', compact('event', 'token', 'nonce'))
+        return response()->view('public.bpppmnu-attendance.show', compact('event', 'token', 'nonce', 'sessions', 'openSessions'))
             ->header('Cache-Control', 'no-store, private');
     }
 
@@ -38,6 +39,8 @@ class PublicBpppmnuAttendanceController extends Controller
         $event = $this->event($request, $service, $token);
         $data = $request->validate(['q' => 'required|string|min:2|max:100']);
         $needle = trim($data['q']);
+        $sessionId = $request->integer('session_id') ?: null;
+        $session = $sessionId ? $event->sessions()->whereKey($sessionId)->first() : $service->openSessionOrNull($event);
 
         $participants = collect();
         if ($event->allowsRegisteredAttendance()) {
@@ -45,23 +48,23 @@ class PublicBpppmnuAttendanceController extends Controller
                 ->whereHas('user', fn ($query) => $query->where('is_active', true)->where('name', 'like', '%'.$needle.'%'))
                 ->with(['user:id,name,role,ketugasan,jabatan,instansi_asal,madrasah_id,no_hp', 'user.madrasah:id,name', 'user.bpppmnuMember:user_id,jabatan,instansi_asal'])
                 ->limit(15)->get()->map(fn ($invitation) => [
-                'id' => $invitation->id,
-                'type' => 'registered',
-                'name' => $invitation->user->name,
-                'position' => $invitation->user->bpppmnuMember?->jabatan ?: ($invitation->user->jabatan ?: $invitation->user->ketugasan),
-                'organization' => $invitation->user->bpppmnuMember?->instansi_asal ?: ($invitation->user->madrasah?->name ?: $invitation->user->instansi_asal),
-                'attended' => $event->attendances()->where('user_id', $invitation->user_id)->exists(),
-            ]);
+                    'id' => $invitation->id,
+                    'type' => 'registered',
+                    'name' => $invitation->user->name,
+                    'position' => $invitation->user->bpppmnuMember?->jabatan ?: ($invitation->user->jabatan ?: $invitation->user->ketugasan),
+                    'organization' => $invitation->user->bpppmnuMember?->instansi_asal ?: ($invitation->user->madrasah?->name ?: $invitation->user->instansi_asal),
+                    'attended' => $event->attendances()->where('user_id', $invitation->user_id)->where('session_id', $session?->id)->exists(),
+                ]);
         }
         if ($event->allowsGuestAttendance() && $participants->count() < 15) {
             $guestParticipants = $event->guestInvitations()->where('name', 'like', '%'.$needle.'%')
-                ->with('attendance:id,guest_invitation_id')->limit(15 - $participants->count())->get()->map(fn ($invitation) => [
+                ->limit(15 - $participants->count())->get()->map(fn ($invitation) => [
                     'id' => $invitation->id,
                     'type' => 'guest',
                     'name' => $invitation->name,
                     'position' => 'Tamu undangan',
                     'organization' => $invitation->organization,
-                    'attended' => (bool) $invitation->attendance,
+                    'attended' => $invitation->attendance()->where('session_id', $session?->id)->exists(),
                 ]);
             $participants = $participants->concat($guestParticipants);
         }
@@ -77,6 +80,7 @@ class PublicBpppmnuAttendanceController extends Controller
             'invitation_id' => 'required_if:participant_type,registered|nullable|integer',
             'guest_invitation_id' => 'required_if:participant_type,guest|nullable|integer',
             'verification' => 'nullable|string|max:50',
+            'session_id' => 'nullable|integer',
             'latitude' => 'nullable|numeric|between:-90,90',
             'longitude' => 'nullable|numeric|between:-180,180',
             'nonce' => 'required|string|size:48',
@@ -93,7 +97,7 @@ class PublicBpppmnuAttendanceController extends Controller
                 throw ValidationException::withMessages(['participant' => 'Nama peserta tidak terdaftar pada agenda ini.']);
             }
             $this->verifyParticipant($event, $invitation, (string) ($data['verification'] ?? ''));
-            $result = $service->recordPublicRegistered($invitation, $event, $token, $data['latitude'] ?? null, $data['longitude'] ?? null);
+            $result = $service->recordPublicRegistered($invitation, $event, $token, $data['latitude'] ?? null, $data['longitude'] ?? null, isset($data['session_id']) ? (int) $data['session_id'] : null);
             $name = $invitation->user->name;
             $confirmationCode = Str::upper(Str::random(12));
         } else {
@@ -109,6 +113,7 @@ class PublicBpppmnuAttendanceController extends Controller
         $request->session()->forget($this->nonceKey($token));
         $request->session()->put('bpppmnu_receipt_'.$confirmationCode, [
             'event' => $event->name,
+            'session' => $result['attendance']->session?->title,
             'name' => $name,
             'attended_at' => $result['attendance']->attended_at->format('d-m-Y H:i:s').' WIB',
             'duplicate' => $result['duplicate'],
@@ -158,6 +163,7 @@ class PublicBpppmnuAttendanceController extends Controller
             if (strlen($phone) < 4 || ! hash_equals(substr($phone, -4), $provided)) {
                 throw ValidationException::withMessages(['verification' => '4 digit terakhir nomor HP tidak sesuai.']);
             }
+
             return;
         }
         if (! hash_equals((string) $invitation->user->nuist_id, trim($verification))) {

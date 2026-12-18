@@ -5,23 +5,24 @@ namespace App\Http\Controllers\AdminYayasan;
 use App\Exports\BpppmnuAttendanceExport;
 use App\Exports\BpppmnuGuestInvitationTemplateExport;
 use App\Http\Controllers\Controller;
-use App\Models\BpppmnuEvent;
-use App\Models\User;
 use App\Imports\BpppmnuGuestInvitationsImport;
-use App\Services\BpppmnuReportService;
+use App\Models\BpppmnuEvent;
+use App\Models\BpppmnuEventSession;
+use App\Models\User;
 use App\Services\BpppmnuAttendanceService;
+use App\Services\BpppmnuReportService;
+use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
-use BaconQrCode\Common\ErrorCorrectionLevel;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Facades\Validator;
 use Maatwebsite\Excel\Facades\Excel;
 
 class BpppmnuEventController extends Controller
@@ -52,8 +53,9 @@ class BpppmnuEventController extends Controller
             ->orderBy('name')->get();
         $selected = $event->exists ? $event->invitations()->pluck('user_id')->all() : [];
         $guestInvitees = $event->exists ? $event->guestInvitations()->orderBy('name')->get() : collect();
+        $sessions = $event->exists ? $event->sessions()->get() : collect();
 
-        return view('admin.bpppmnu.form', compact('event', 'members', 'selected', 'guestInvitees'));
+        return view('admin.bpppmnu.form', compact('event', 'members', 'selected', 'guestInvitees', 'sessions'));
     }
 
     public function store(Request $request)
@@ -76,6 +78,7 @@ class BpppmnuEventController extends Controller
             // both relationships intentionally use restrictive foreign keys.
             $event->guestAttendances()->delete();
             $event->attendances()->delete();
+            $event->sessions()->delete();
             $event->qrTokens()->delete();
             $event->invitations()->delete();
             $event->guestInvitations()->delete();
@@ -88,8 +91,57 @@ class BpppmnuEventController extends Controller
         return redirect()->route('admin.agenda.index')->with('success', 'Agenda berhasil dihapus.');
     }
 
+    /**
+     * Validasi sesi presensi dan kembalikan daftar sesi bersih. Bila ada sesi,
+     * jadwal event diturunkan dari rentang seluruh sesi.
+     */
+    private function parseSessions(Request $request): array
+    {
+        $rows = collect($request->input('sessions', []))
+            ->filter(fn ($row) => is_array($row) && trim((string) ($row['title'] ?? '')) !== '')
+            ->values();
+        if ($rows->isEmpty()) {
+            return [];
+        }
+        $validator = Validator::make(['sessions' => $rows->all()], [
+            'sessions' => 'array|max:50',
+            'sessions.*.id' => 'nullable|integer',
+            'sessions.*.title' => 'required|string|max:255',
+            'sessions.*.start_at' => 'required|date',
+            'sessions.*.end_at' => 'required|date|after:sessions.*.start_at',
+            'sessions.*.attendance_open_at' => 'required|date|before:sessions.*.end_at',
+            'sessions.*.attendance_close_at' => 'required|date|after:sessions.*.attendance_open_at|after_or_equal:sessions.*.start_at',
+        ], [], [
+            'sessions.*.title' => 'nama sesi',
+            'sessions.*.start_at' => 'waktu mulai sesi',
+            'sessions.*.end_at' => 'waktu selesai sesi',
+            'sessions.*.attendance_open_at' => 'presensi sesi dibuka',
+            'sessions.*.attendance_close_at' => 'presensi sesi ditutup',
+        ]);
+        $validator->validate();
+
+        return $rows->map(fn ($row) => [
+            'id' => ! empty($row['id']) ? (int) $row['id'] : null,
+            'title' => trim($row['title']),
+            'start_at' => \Carbon\Carbon::parse($row['start_at']),
+            'end_at' => \Carbon\Carbon::parse($row['end_at']),
+            'attendance_open_at' => \Carbon\Carbon::parse($row['attendance_open_at']),
+            'attendance_close_at' => \Carbon\Carbon::parse($row['attendance_close_at']),
+        ])->all();
+    }
+
     private function save(Request $request, BpppmnuEvent $event)
     {
+        $sessions = $this->parseSessions($request);
+        if ($sessions) {
+            $sessionsCollection = collect($sessions);
+            $request->merge([
+                'start_at' => $sessionsCollection->min('start_at')->format('Y-m-d H:i:s'),
+                'end_at' => $sessionsCollection->max('end_at')->format('Y-m-d H:i:s'),
+                'attendance_open_at' => $sessionsCollection->min('attendance_open_at')->format('Y-m-d H:i:s'),
+                'attendance_close_at' => $sessionsCollection->max('attendance_close_at')->format('Y-m-d H:i:s'),
+            ]);
+        }
         $rules = [];
         $rules += ['location_validation_enabled' => 'nullable|boolean', 'latitude' => 'nullable|numeric|between:-90,90', 'longitude' => 'nullable|numeric|between:-180,180', 'location_radius_meters' => 'nullable|integer|between:10,1000'];
         foreach (['name', 'type', 'organizer', 'location_name'] as $field) {
@@ -183,13 +235,13 @@ class BpppmnuEventController extends Controller
         if (count($validMemberIds) !== count(array_unique($invitees))) {
             throw ValidationException::withMessages(['invitees' => 'Semua peserta undangan harus merupakan pengguna aktif.']);
         }
-        unset($data['invitees'], $data['guest_invitees'], $data['guest_import'], $data['attachment']);
+        unset($data['invitees'], $data['guest_invitees'], $data['guest_import'], $data['attachment'], $data['sessions']);
         $uploaded = null;
         try {
             if ($request->hasFile('attachment')) {
                 $uploaded = $request->file('attachment')->store('agenda/invitations', 'local');
             }
-            $event = DB::transaction(function () use ($event, $data, $invitees, $guestInvitees, $uploaded, $request) {
+            $event = DB::transaction(function () use ($event, $data, $invitees, $guestInvitees, $uploaded, $request, $sessions) {
                 if ($event->exists) {
                     $event = BpppmnuEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
                     if ($event->status === 'cancelled') {
@@ -230,6 +282,7 @@ class BpppmnuEventController extends Controller
                 }
                 $event->guestInvitations()->whereNotIn('id', $keptGuestIds)
                     ->whereDoesntHave('attendance')->delete();
+                $this->syncSessions($event, $sessions);
                 // Schedule changes invalidate all previously issued QR codes.
                 $event->qrTokens()->whereNull('revoked_at')->update(['revoked_at' => now()]);
 
@@ -245,14 +298,58 @@ class BpppmnuEventController extends Controller
         return redirect()->route('admin.agenda.show', $event)->with('success', 'Agenda berhasil disimpan.');
     }
 
-    public function show(BpppmnuEvent $event, BpppmnuReportService $reports)
+    private function syncSessions(BpppmnuEvent $event, array $sessions): void
     {
-        return view('admin.bpppmnu.show', ['event' => $event, 'recap' => $reports->recap($event)]);
+        $keep = [];
+        foreach ($sessions as $order => $row) {
+            $session = $row['id'] ? $event->sessions()->whereKey($row['id'])->first() : null;
+            $session ??= $event->sessions()->make();
+            $session->fill([
+                'title' => $row['title'],
+                'start_at' => $row['start_at'],
+                'end_at' => $row['end_at'],
+                'attendance_open_at' => $row['attendance_open_at'],
+                'attendance_close_at' => $row['attendance_close_at'],
+                'sort_order' => $order,
+            ])->save();
+            $keep[] = $session->id;
+        }
+        $removed = $event->sessions()->whereNotIn('id', $keep)->get();
+        foreach ($removed as $session) {
+            if ($session->attendances()->exists() || $session->guestAttendances()->exists()) {
+                throw ValidationException::withMessages(['sessions' => 'Sesi "'.$session->title.'" sudah memiliki data presensi sehingga tidak dapat dihapus.']);
+            }
+            $session->delete();
+        }
     }
 
-    public function recapStatus(BpppmnuEvent $event, BpppmnuReportService $reports)
+    /** Sesi yang direkap: pilihan admin, atau sesi yang sedang berjalan/terdekat. */
+    private function selectedSession(Request $request, BpppmnuEvent $event): ?BpppmnuEventSession
     {
-        $recap = $reports->recap($event);
+        $sessions = $event->sessions()->get();
+        if ($sessions->isEmpty()) {
+            return null;
+        }
+        if ($request->filled('sesi') && ($picked = $sessions->firstWhere('id', (int) $request->input('sesi')))) {
+            return $picked;
+        }
+
+        return $sessions->first(fn ($session) => $session->isOpen())
+            ?? $sessions->first(fn ($session) => now()->lt($session->attendance_open_at))
+            ?? $sessions->last();
+    }
+
+    public function show(Request $request, BpppmnuEvent $event, BpppmnuReportService $reports)
+    {
+        $sessions = $event->sessions()->withCount(['attendances', 'guestAttendances'])->get();
+        $session = $this->selectedSession($request, $event);
+
+        return view('admin.bpppmnu.show', ['event' => $event, 'recap' => $reports->recap($event, $session), 'sessions' => $sessions, 'session' => $session]);
+    }
+
+    public function recapStatus(Request $request, BpppmnuEvent $event, BpppmnuReportService $reports)
+    {
+        $recap = $reports->recap($event, $this->selectedSession($request, $event));
 
         return response()->json([
             'metrics' => [
@@ -285,7 +382,7 @@ class BpppmnuEventController extends Controller
 
     public function scanMember(Request $request, BpppmnuEvent $event, BpppmnuAttendanceService $service)
     {
-        $data = $request->validate(['nuist_id' => 'required|string|max:100']);
+        $data = $request->validate(['nuist_id' => 'required|string|max:100', 'session_id' => 'nullable|integer']);
         $code = trim($data['nuist_id']);
         $member = User::query()
             ->where(function ($query) use ($code) {
@@ -297,14 +394,18 @@ class BpppmnuEventController extends Controller
             ->where('is_active', true)
             ->first();
         abort_unless($member, 404, 'Barcode peserta tidak dikenali.');
-        $result = $service->recordMember($member, $event);
+        $sessionId = $request->integer('session_id') ?: null;
+        $result = $service->recordMember($member, $event, $sessionId);
+
         return response()->json(['message' => $result['duplicate'] ? 'Peserta sudah tercatat hadir.' : 'Presensi peserta berhasil dicatat.', 'name' => $member->name, 'attended_at' => $result['attendance']->attended_at->format('d-m-Y H:i:s').' WIB', 'duplicate' => $result['duplicate']]);
     }
 
-    public function scanner(BpppmnuEvent $event)
+    public function scanner(Request $request, BpppmnuEvent $event)
     {
         abort_unless($event->status === 'published' && now()->betweenIncluded($event->attendance_open_at, $event->attendance_close_at), 403);
-        return view('admin.bpppmnu.scanner', compact('event'));
+        $session = $this->selectedSession($request, $event);
+
+        return view('admin.bpppmnu.scanner', compact('event', 'session'));
     }
 
     public function publish(BpppmnuEvent $event)
@@ -379,9 +480,12 @@ class BpppmnuEventController extends Controller
         return Storage::disk('local')->download($event->attachment);
     }
 
-    public function export(BpppmnuEvent $event, BpppmnuReportService $reports)
+    public function export(Request $request, BpppmnuEvent $event, BpppmnuReportService $reports)
     {
-        return Excel::download(new BpppmnuAttendanceExport($reports->recap($event)['rows']), 'presensi-agenda-'.$event->id.'.xlsx');
+        $session = $this->selectedSession($request, $event);
+        $suffix = $session ? '-sesi-'.$session->id : '';
+
+        return Excel::download(new BpppmnuAttendanceExport($reports->recap($event, $session)['rows']), 'presensi-agenda-'.$event->id.$suffix.'.xlsx');
     }
 
     public function guestImportTemplate()

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class BpppmnuEventGuestAttendance extends Model
 {
     protected $fillable = [
-        'event_id', 'guest_invitation_id', 'guest_name', 'guest_phone', 'guest_organization', 'attended_at',
+        'event_id', 'guest_invitation_id', 'session_id', 'guest_name', 'guest_phone', 'guest_organization', 'attended_at',
         'method', 'confirmation_code', 'request_fingerprint', 'ip_hash', 'user_agent',
         'latitude', 'longitude', 'distance_meters',
     ];
@@ -18,6 +18,11 @@ class BpppmnuEventGuestAttendance extends Model
         'latitude' => 'float',
         'longitude' => 'float',
     ];
+
+    public function session()
+    {
+        return $this->belongsTo(BpppmnuEventSession::class, 'session_id');
+    }
 
     public function event()
     {
