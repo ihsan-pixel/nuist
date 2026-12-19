@@ -34,6 +34,7 @@
                     const response = await fetch('{{ route('admin.agenda.scan-member', $event) }}', {method:'POST', headers:{'Accept':'application/json','Content-Type':'application/json','X-CSRF-TOKEN':'{{ csrf_token() }}'}, body:JSON.stringify({nuist_id:result.data.trim(), session_id:@json($session?->id)})});
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.message || 'Barcode tidak dikenali.');
+                    try{const a=new Audio('{{ asset('audio/presensi-berhasil.mp3') }}');a.play().catch(()=>{})}catch(e){}
                     await Swal.fire({icon:'success', title:'Presensi berhasil', text:data.name, confirmButtonColor:'#00553f'});
                     window.location.reload();
                     return;
