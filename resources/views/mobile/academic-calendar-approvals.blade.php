@@ -195,6 +195,9 @@
         </div>
     </div>
 
+    @if($errors->has('conflict'))
+        <div class="alert alert-danger border-0 shadow-sm">{{ $errors->first('conflict') }}</div>
+    @endif
     @if(session('success'))
         <div class="alert alert-success border-0 shadow-sm">{{ session('success') }}</div>
     @endif

@@ -6,6 +6,7 @@ use App\Models\Madrasah;
 use App\Models\PicketSchedulePeriod;
 use App\Models\PicketScheduleSubmission;
 use App\Models\User;
+use App\Services\PicketCoverageService;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Http\Request;
@@ -15,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class PicketScheduleController extends Controller
 {
+    public function __construct(private PicketCoverageService $picketCoverageService)
+    {
+    }
+
     public function index()
     {
         $user = Auth::user();
@@ -412,6 +417,16 @@ class PicketScheduleController extends Controller
                 'approved_at' => null,
                 'approval_notes' => null,
             ];
+        }
+
+        $assignments = collect($payload)->mapWithKeys(fn ($row) => [$row['user_id'] => $row['selected_dates']])->all();
+        $uncovered = $this->picketCoverageService->uncoveredDatesForPeriod($period, $assignments);
+
+        if ($uncovered !== []) {
+            throw ValidationException::withMessages([
+                'teacher_dates' => 'Setiap hari kerja pada masa libur semester wajib memiliki minimal 1 guru piket. Belum ada guru piket pada: '
+                    . $this->picketCoverageService->formatDates($uncovered) . '.',
+            ]);
         }
 
         $period->submissions()->delete();

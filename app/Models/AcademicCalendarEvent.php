@@ -12,6 +12,7 @@ class AcademicCalendarEvent extends Model
 
     public const TYPE_SCHOOL_ACTIVITY = 'school_activity';
     public const TYPE_ACADEMIC_HOLIDAY = 'academic_holiday';
+    public const TYPE_SEMESTER_HOLIDAY = 'semester_holiday';
     public const TYPE_CUSTOM = 'custom';
     public const APPROVAL_PENDING = 'pending';
     public const APPROVAL_APPROVED = 'approved';
@@ -50,6 +51,7 @@ class AcademicCalendarEvent extends Model
         return [
             self::TYPE_SCHOOL_ACTIVITY => 'Kegiatan Sekolah',
             self::TYPE_ACADEMIC_HOLIDAY => 'Libur Akademik',
+            self::TYPE_SEMESTER_HOLIDAY => 'Libur Semester',
             self::TYPE_CUSTOM => 'Jenis Lainnya',
         ];
     }

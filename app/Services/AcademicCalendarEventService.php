@@ -89,6 +89,7 @@ class AcademicCalendarEventService
             ->whereDate('end_date', '>=', $date->toDateString())
             ->orderByRaw("
                 CASE event_type
+                    WHEN '" . AcademicCalendarEvent::TYPE_SEMESTER_HOLIDAY . "' THEN 0
                     WHEN '" . AcademicCalendarEvent::TYPE_ACADEMIC_HOLIDAY . "' THEN 1
                     WHEN '" . AcademicCalendarEvent::TYPE_SCHOOL_ACTIVITY . "' THEN 2
                     ELSE 3

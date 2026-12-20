@@ -7,6 +7,7 @@ use App\Models\Madrasah;
 use App\Models\PicketScheduleSubmission;
 use App\Models\PicketSchedulePeriod;
 use App\Services\AcademicCalendarEventService;
+use App\Services\PicketCoverageService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class AcademicCalendarEventController extends Controller
 {
-    public function __construct(private AcademicCalendarEventService $academicCalendarEventService)
+    public function __construct(private AcademicCalendarEventService $academicCalendarEventService, private PicketCoverageService $picketCoverageService)
     {
     }
 
@@ -83,7 +84,7 @@ class AcademicCalendarEventController extends Controller
 
         return redirect()
             ->route('academic-calendar-events.index')
-            ->with('success', 'Kalender akademik berhasil ditambahkan dan menunggu persetujuan kepala sekolah.');
+            ->with('success', 'Kalender akademik berhasil ditambahkan dan menunggu persetujuan kepala sekolah.' . $this->coverageReminder($event));
     }
 
     public function edit(AcademicCalendarEvent $academicCalendarEvent)
@@ -124,7 +125,7 @@ class AcademicCalendarEventController extends Controller
 
         return redirect()
             ->route('academic-calendar-events.index')
-            ->with('success', 'Kalender akademik berhasil diperbarui dan menunggu persetujuan ulang kepala sekolah.');
+            ->with('success', 'Kalender akademik berhasil diperbarui dan menunggu persetujuan ulang kepala sekolah.' . $this->coverageReminder($academicCalendarEvent->fresh()));
     }
 
     public function destroy(AcademicCalendarEvent $academicCalendarEvent)
@@ -240,6 +241,14 @@ class AcademicCalendarEventController extends Controller
             'approval_notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        $uncovered = $this->picketCoverageService->uncoveredDatesForEvent($academicCalendarEvent);
+        if ($uncovered !== []) {
+            return redirect()
+                ->route('mobile.academic-calendar-approvals')
+                ->withErrors(['conflict' => 'Libur semester belum dapat disetujui: setiap hari kerja wajib memiliki minimal 1 guru piket. Belum ada piket pada: '
+                    . $this->picketCoverageService->formatDates($uncovered) . '.']);
+        }
+
         $academicCalendarEvent->update([
             'approval_status' => AcademicCalendarEvent::APPROVAL_APPROVED,
             'approved_by' => Auth::id(),
@@ -270,7 +279,16 @@ class AcademicCalendarEventController extends Controller
             ->where('approval_status', PicketScheduleSubmission::APPROVAL_PENDING)
             ->get();
 
+        $skipped = $events->filter(fn (AcademicCalendarEvent $e) => $this->picketCoverageService->uncoveredDatesForEvent($e) !== []);
+        $events = $events->reject(fn (AcademicCalendarEvent $e) => $skipped->contains('id', $e->id))->values();
+
         if ($events->isEmpty() && $picketSubmissions->isEmpty()) {
+            if ($skipped->isNotEmpty()) {
+                return redirect()
+                    ->route('mobile.academic-calendar-approvals')
+                    ->withErrors(['conflict' => 'Libur semester belum dapat disetujui karena ada hari kerja tanpa guru piket: ' . $skipped->pluck('name')->implode(', ') . '.']);
+            }
+
             return redirect()
                 ->route('mobile.academic-calendar-approvals')
                 ->with('success', 'Tidak ada pengajuan yang menunggu persetujuan.');
@@ -495,5 +513,15 @@ class AcademicCalendarEventController extends Controller
         }
 
         return (int) $user->madrasah_id;
+    }
+
+    private function coverageReminder(AcademicCalendarEvent $event): string
+    {
+        $uncovered = $this->picketCoverageService->uncoveredDatesForEvent($event);
+
+        return $uncovered === []
+            ? ''
+            : ' Catatan: libur semester wajib memiliki minimal 1 guru piket setiap hari kerja. Segera susun jadwal piket; belum ada piket pada: '
+                . $this->picketCoverageService->formatDates($uncovered) . '.';
     }
 }

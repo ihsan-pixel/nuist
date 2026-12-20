@@ -169,6 +169,7 @@ body{background:linear-gradient(135deg,rgba(222,227,230,.92),rgba(238,241,243,.8
                     {{-- <li>Event ini hanya tambahan baru dan tidak menggantikan sistem holiday lama.</li> --}}
                     <li>Semua jadwal mengajar pada tanggal event akan menjadi izin setelah kepala sekolah menyetujui event.</li>
                     <li>Sebelum disetujui, event belum mempengaruhi presensi mengajar guru.</li>
+                    <li>Untuk jenis <strong>Libur Semester</strong>, setiap hari kerja wajib memiliki minimal 1 guru piket (atur di menu Jadwal Piket). Kepala sekolah tidak dapat menyetujui libur semester sebelum semua hari tercukupi.</li>
                     {{-- <li>Status laporan tetap aman karena izin dari kalender akademik ikut dihitung valid.</li> --}}
                 </ul>
             </div>
