@@ -22,11 +22,16 @@ class ExternalTeachingPermissionService
 
     public static function approvedRequestForDate(User $user, Carbon|string $date): ?Izin
     {
-        if (!self::isEligibleUser($user)) {
+        $date = $date instanceof Carbon ? $date->copy() : Carbon::parse($date);
+
+        // Flag pemenuhan_beban_kerja_lain hanya menentukan berlakunya izin untuk
+        // hari ini dan ke depan. Hari yang sudah lewat tetap mengikuti izin yang
+        // dulu disetujui, supaya mematikan flag tidak mengubah riwayat menjadi alpha.
+        $isPastDate = $date->copy()->startOfDay()->lt(Carbon::today('Asia/Jakarta'));
+
+        if ($user->role !== 'tenaga_pendidik' || (!$isPastDate && !self::isEligibleUser($user))) {
             return null;
         }
-
-        $date = $date instanceof Carbon ? $date->copy() : Carbon::parse($date);
 
         return Izin::query()
             ->where('user_id', $user->id)
