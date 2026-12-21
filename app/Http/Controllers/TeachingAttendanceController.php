@@ -77,9 +77,14 @@ class TeachingAttendanceController extends Controller
                 ->where('tanggal', $today)
                 ->first();
             $calendarEvent = $this->academicCalendarEventService->eventForScheduleDate($schedule, $today);
+            $noObligationLabel = (!$calendarEvent && !$attendance)
+                ? $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, $today)
+                : null;
             $schedule->attendance = $calendarEvent
                 ? $this->academicCalendarEventService->buildVirtualAttendanceForSchedule($schedule, $today, $calendarEvent)
-                : $attendance;
+                : ($noObligationLabel
+                    ? $this->academicCalendarEventService->buildVirtualNoObligationAttendance($schedule, $today, $noObligationLabel)
+                    : $attendance);
         }
 
         $this->attachClassStudentCounts($schedules);
@@ -158,6 +163,13 @@ class TeachingAttendanceController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Jadwal ini berstatus izin "' . $calendarEvent->resolved_type_label . '" karena event Kalender Akademik yang sudah disetujui kepala sekolah.'
+            ], 400);
+        }
+
+        if ($noObligationLabel = $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, $today)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hari ini ' . strtolower($noObligationLabel) . ', sehingga jurnal mengajar tidak perlu diisi.'
             ], 400);
         }
 
@@ -386,6 +398,13 @@ class TeachingAttendanceController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Jadwal ini berstatus izin "' . $calendarEvent->resolved_type_label . '" karena event Kalender Akademik yang sudah disetujui kepala sekolah.'
+            ], 400);
+        }
+
+        if ($noObligationLabel = $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, $today)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hari ini ' . strtolower($noObligationLabel) . ', sehingga jurnal mengajar tidak perlu diisi.'
             ], 400);
         }
 

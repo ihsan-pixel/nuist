@@ -182,12 +182,17 @@ class LaporanController extends \App\Http\Controllers\Controller
         // Removed time filter to allow viewing all schedules for the day
 
         // Normalize: attach shortcut `attendance` to each schedule (first attendance of the day or null)
-        $schedules->each(function ($schedule) {
+        $schedules->each(function ($schedule) use ($user) {
             $attendance = $schedule->teachingAttendances->first() ?? null;
             $calendarEvent = $this->academicCalendarEventService->eventForScheduleDate($schedule, Carbon::today('Asia/Jakarta'));
+            $noObligationLabel = (!$calendarEvent && !$attendance)
+                ? $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, Carbon::today('Asia/Jakarta'))
+                : null;
             $schedule->attendance = $calendarEvent
                 ? $this->academicCalendarEventService->buildVirtualAttendanceForSchedule($schedule, Carbon::today('Asia/Jakarta'), $calendarEvent)
-                : $attendance;
+                : ($noObligationLabel
+                    ? $this->academicCalendarEventService->buildVirtualNoObligationAttendance($schedule, Carbon::today('Asia/Jakarta'), $noObligationLabel)
+                    : $attendance);
         });
 
         $this->attachClassStudentCounts($schedules);

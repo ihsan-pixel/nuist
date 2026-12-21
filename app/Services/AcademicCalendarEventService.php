@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AcademicCalendarEvent;
+use App\Models\Holiday;
 use App\Models\TeachingAttendance;
 use App\Models\TeachingSchedule;
 use App\Models\User;
@@ -147,6 +148,58 @@ class AcademicCalendarEventService
 
         $attendance->setRelation('teachingSchedule', $schedule);
         $attendance->setRelation('academicCalendarEvent', $event);
+        $attendance->setAttribute('virtual_entry', true);
+
+        return $attendance;
+    }
+
+    /**
+     * Label alasan jadwal tidak perlu jurnal karena guru tidak wajib presensi
+     * pada tanggal itu (di luar jadwal piket saat periode libur, Minggu, libur nasional).
+     * Hanya berlaku untuk jadwal di sekolah induk guru; jadwal sekolah tambahan
+     * mengikuti event sekolahnya sendiri.
+     */
+    public function noAttendanceObligationLabel(User $user, TeachingSchedule $schedule, Carbon|string $date): ?string
+    {
+        $date = $date instanceof Carbon ? $date->copy() : Carbon::parse($date, 'Asia/Jakarta');
+
+        if ($user->role !== 'tenaga_pendidik'
+            || !$user->madrasah_id
+            || (int) $schedule->school_id !== (int) $user->madrasah_id) {
+            return null;
+        }
+
+        $status = app(AttendanceObligationService::class)->statusForDate($user, $date);
+
+        if ($status === AttendanceObligationService::STATUS_NOT_REQUIRED_PICKET_PERIOD) {
+            return 'Libur - tidak wajib presensi';
+        }
+
+        if ($status === AttendanceObligationService::STATUS_OFF
+            && ($date->isSunday() || Holiday::isHoliday($date->toDateString()))) {
+            return 'Libur - tidak wajib presensi';
+        }
+
+        return null;
+    }
+
+    public function buildVirtualNoObligationAttendance(TeachingSchedule $schedule, Carbon|string $date, string $label): TeachingAttendance
+    {
+        $date = $date instanceof Carbon ? $date->copy() : Carbon::parse($date, 'Asia/Jakarta');
+
+        $attendance = new TeachingAttendance([
+            'teaching_schedule_id' => $schedule->id,
+            'user_id' => $schedule->teacher_id,
+            'tanggal' => $date->toDateString(),
+            'waktu' => substr((string) $schedule->start_time, 0, 8),
+            'status' => 'izin',
+            'attendance_source' => 'no_obligation',
+            'status_label' => $label,
+            'is_auto_generated' => false,
+            'lokasi' => $label,
+        ]);
+
+        $attendance->setRelation('teachingSchedule', $schedule);
         $attendance->setAttribute('virtual_entry', true);
 
         return $attendance;

@@ -157,7 +157,10 @@ class TeacherAppController extends Controller
                     $today,
                     $todayEventMap->get($schedule->id . '|' . $today->toDateString())
                 )
-                : $todayAttendances->get($schedule->id);
+                : ($todayAttendances->get($schedule->id)
+                    ?? (($noObligationLabel = $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, $today))
+                        ? $this->academicCalendarEventService->buildVirtualNoObligationAttendance($schedule, $today, $noObligationLabel)
+                        : null));
             $scheduleIzinBlocked = $approvedTeachingJournalIzin
                 && !($approvedTeachingJournalIzin->type === ExternalTeachingPermissionService::TYPE
                     && ExternalTeachingPermissionService::allowsTeachingJournalForSchedule($user, $schedule));
@@ -1178,6 +1181,12 @@ class TeacherAppController extends Controller
         if ($calendarEvent) {
             throw ValidationException::withMessages([
                 'teaching_schedule_id' => 'Jadwal ini berstatus izin "' . $calendarEvent->resolved_type_label . '" karena event Kalender Akademik yang sudah disetujui kepala sekolah.',
+            ]);
+        }
+
+        if ($noObligationLabel = $this->academicCalendarEventService->noAttendanceObligationLabel($user, $schedule, $today)) {
+            throw ValidationException::withMessages([
+                'teaching_schedule_id' => 'Hari ini ' . strtolower($noObligationLabel) . ', sehingga jurnal mengajar tidak perlu diisi.',
             ]);
         }
 
