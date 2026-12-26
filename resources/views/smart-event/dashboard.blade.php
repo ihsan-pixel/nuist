@@ -14,7 +14,7 @@
                 <div class="small text-muted">{{ $active->organizer ?: 'Penyelenggara belum diisi' }} · {{ $active->start_at?->format('d M Y, H:i') ?: 'Tanggal belum diatur' }}{{ $active->location_name ? ' · '.$active->location_name : '' }}</div>
             </div>
             <div class="se-actions">
-                @if($active->allows(auth()->user(), 'participants.manage'))<a class="btn btn-success" href="{{ route('smart-event.registration.desk', $active) }}"><i class="mdi mdi-qrcode-scan" aria-hidden="true"></i>Meja registrasi</a>@endif
+                @if($active->allowsScanning(auth()->user()))<a class="btn btn-success" href="{{ route('smart-event.registration.desk', $active) }}"><i class="mdi mdi-qrcode-scan" aria-hidden="true"></i>Meja registrasi</a>@endif
                 @if($active->allows(auth()->user(), 'event.manage'))<a class="btn btn-outline-secondary" href="{{ route('smart-event.events.show', $active) }}">Detail event</a>@endif
             </div>
         </div>

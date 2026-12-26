@@ -344,4 +344,48 @@ class SmartEventFoundationTest extends TestCase
         $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => 'kiosk-1'])
             ->assertOk()->assertJson(['name' => 'Peserta Kiosk', 'organization' => 'MI Contoh', 'position' => 'Guru', 'duplicate' => false]);
     }
+
+    public function test_participant_can_be_deactivated_and_latest_card_is_used_in_safe_exports(): void
+    {
+        $admin = User::create(['name' => 'Admin Kartu', 'email' => 'kartu@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Event Kartu', 'slug' => 'event-kartu', 'status' => 'published', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => '=1+1']);
+        $old = $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', 'lama'), 'raw_token' => 'lama']);
+        $this->actingAs($admin);
+
+        $this->post(route('smart-event.cards.replace', [$event, $old]))->assertRedirect();
+        $this->assertSame('SE-00001-R1', $participant->fresh()->card->card_number);
+        $this->assertSame(1, $event->participants()->whereHas('card', fn ($q) => $q->where('status', 'generated'))->count());
+        $this->assertSame(0, $event->participants()->whereHas('card', fn ($q) => $q->where('status', 'revoked'))->count());
+
+        foreach ([route('smart-event.participants.export-canva', $event), route('smart-event.registration.monitor', [$event, 'export' => 1])] as $url) {
+            $csv = $this->get($url)->assertOk()->getContent();
+            $this->assertStringContainsString("'=1+1", $csv);
+        }
+        $this->assertStringContainsString('SE-00001-R1', $this->get(route('smart-event.participants.export-canva', $event))->getContent());
+
+        $this->get(route('smart-event.participants.edit', [$event, $participant]))->assertOk()->assertSee('name="is_active" value="0"', false);
+        $this->put(route('smart-event.participants.update', [$event, $participant]), ['full_name' => 'Peserta Nonaktif', 'is_active' => '0'])->assertRedirect();
+        $this->assertFalse($participant->fresh()->is_active);
+    }
+
+    public function test_attendance_role_can_scan_but_cannot_manage_participants(): void
+    {
+        $admin = User::create(['name' => 'Admin Akses', 'email' => 'akses@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $officer = User::create(['name' => 'Petugas', 'email' => 'petugas@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Event Petugas', 'slug' => 'event-petugas', 'status' => 'published', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Peserta Scan']);
+        $token = str_repeat('b', 64);
+        $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+        $this->actingAs($admin)->post(route('smart-event.access.store', $event), ['user_id' => $officer->id, 'role' => 'attendance'])->assertRedirect();
+
+        $this->actingAs($officer);
+        $this->get(route('smart-event.dashboard'))->assertOk()->assertSee('Meja registrasi');
+        $this->get(route('smart-event.registration.desk', $event))->assertOk()->assertDontSee('Tambah on-site');
+        $this->get(route('smart-event.registration.kiosk', $event))->assertOk();
+        $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => 'p-1'])->assertOk();
+        $this->get(route('smart-event.participants.index', $event))->assertForbidden();
+        $this->get(route('smart-event.registration.onsite', $event))->assertForbidden();
+        $this->get(route('smart-event.registration.monitor', $event))->assertForbidden();
+    }
 }

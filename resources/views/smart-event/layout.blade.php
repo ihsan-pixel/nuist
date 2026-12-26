@@ -20,13 +20,13 @@
         ['event.manage', 'categories.index', 'categories.*', 'bx-purchase-tag', 'Kategori'],
         ['participants.manage', 'cards.index', 'cards.*', 'bx-id-card', 'Smart ID Card'],
         ['event.manage', 'access.index', 'access.*', 'bx-shield-quarter', 'Akses'],
-        ['participants.manage', 'registration.desk', 'registration.desk|registration.onsite', 'bx-qr-scan', 'Registrasi'],
+        ['attendance.scan', 'registration.desk', 'registration.desk|registration.onsite', 'bx-qr-scan', 'Registrasi'],
         ['participants.manage', 'registration.monitor', 'registration.monitor', 'bx-list-check', 'Monitor'],
         ['participants.manage', 'attendance.dashboard', 'attendance.*', 'bx-user-check', 'Kehadiran'],
         ['display.manage', 'welcome.controller', 'welcome.controller', 'bx-volume-full', 'Sambutan'],
         ['display.manage', 'displays.index', 'displays.*', 'bx-desktop', 'Display'],
         ['protocol.manage', 'vip.index', 'vip.*', 'bx-star', 'Protokol VIP'],
-    ], fn ($tab) => $current->allows(auth()->user(), $tab[0])) : [];
+    ], fn ($tab) => $tab[0] === 'attendance.scan' ? $current->allowsScanning(auth()->user()) : $current->allows(auth()->user(), $tab[0])) : [];
 @endphp
 
 @component('components.breadcrumb')

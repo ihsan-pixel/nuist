@@ -264,7 +264,7 @@ class SmartEventController extends Controller
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); $rows = $event->participants()->with('category', 'card')->orderBy('full_name')->get();
         if ($request->boolean('xlsx')) return Excel::download(new SmartEventCanvaExport($rows), $event->slug.'-canva.xlsx');
-        $stream = fopen('php://temp', 'r+'); fputcsv($stream, ['participant_number','full_name','greeting_name','organization','position','category','is_vip','card_number','qr_filename']); foreach ($rows as $p) fputcsv($stream, [$p->participant_number,$p->full_name,$p->greeting_name,$p->organization,$p->position,$p->category?->name,$p->is_vip ? '1' : '0',$p->card?->card_number,$p->card ? $p->participant_number.'.svg' : null]); rewind($stream); $content = stream_get_contents($stream); fclose($stream); return response($content, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="'.$event->slug.'-canva.csv"']);
+        $stream = fopen('php://temp', 'r+'); fputcsv($stream, ['participant_number','full_name','greeting_name','organization','position','category','is_vip','card_number','qr_filename']); foreach ($rows as $p) fputcsv($stream, SmartEventCanvaExport::row($p)); rewind($stream); $content = stream_get_contents($stream); fclose($stream); return response($content, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="'.$event->slug.'-canva.csv"']);
     }
 
     public function generateCards(Request $request, SmartEvent $event)
@@ -326,7 +326,7 @@ class SmartEventController extends Controller
 
     public function registrationDesk(Request $request, SmartEvent $event)
     {
-        $this->ensure($request, $event, 'participants.manage');
+        abort_unless($event->allowsScanning($request->user()), 403);
         $query = $event->participants()->with(['category', 'card', 'registration']);
         if ($request->filled('q')) $query->where(function ($q) use ($request) { $term = '%'.$request->string('q').'%'; $q->where('full_name', 'like', $term)->orWhere('participant_number', 'like', $term)->orWhere('organization', 'like', $term); });
         return view('smart-event.registration.desk', ['event' => $event, 'welcome' => app(SmartEventWelcomeQueueService::class)->state($event), 'hasSessions' => $event->sessions()->exists(), 'activeSession' => $event->activeSession(), 'participants' => $query->orderBy('full_name')->paginate(30)->withQueryString()]);
@@ -335,7 +335,7 @@ class SmartEventController extends Controller
     /** Layar penuh untuk HP di dudukan: peserta memindai kartunya sendiri. */
     public function registrationKiosk(Request $request, SmartEvent $event)
     {
-        $this->ensure($request, $event, 'participants.manage');
+        abort_unless($event->allowsScanning($request->user()), 403);
         return view('smart-event.registration.kiosk', ['event' => $event, 'activeSession' => $event->activeSession()]);
     }
 
@@ -349,7 +349,7 @@ class SmartEventController extends Controller
         $categories = $event->participants()->with('category')->get()->groupBy(fn ($p) => $p->category?->name ?: 'Tanpa kategori')->map(fn ($items) => ['total' => $items->count(), 'arrived' => $items->filter(fn ($p) => $p->registration)->count()]);
         $organizations = $event->participants()->select('organization')->selectRaw('COUNT(*) total')->whereNotNull('organization')->groupBy('organization')->orderByDesc('total')->limit(30)->get();
         $recent = $event->registrations()->with(['participant', 'operator'])->latest('registered_at')->limit(20)->get();
-        if ($request->boolean('export')) { $csv = "participant_number,full_name,organization,is_vip,arrival_status,registered_at\n"; foreach ($participants->with('registration')->orderBy('full_name')->get() as $p) $csv .= implode(',', array_map(fn ($v) => '"'.str_replace('"', '""', (string) $v).'"', [$p->participant_number, $p->full_name, $p->organization, $p->is_vip ? '1' : '0', $p->registration ? 'arrived' : 'pending', $p->registration?->registered_at?->toIso8601String()]))."\n"; return response($csv, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="'.$event->slug.'-registration-monitor.csv"']); }
+        if ($request->boolean('export')) { $csv = "participant_number,full_name,organization,is_vip,arrival_status,registered_at\n"; foreach ($participants->with('registration')->orderBy('full_name')->get() as $p) $csv .= implode(',', array_map(fn ($v) => '"'.str_replace('"', '""', $this->csv($v)).'"', [$p->participant_number, $p->full_name, $p->organization, $p->is_vip ? '1' : '0', $p->registration ? 'arrived' : 'pending', $p->registration?->registered_at?->toIso8601String()]))."\n"; return response($csv, 200, ['Content-Type' => 'text/csv', 'Content-Disposition' => 'attachment; filename="'.$event->slug.'-registration-monitor.csv"']); }
         if ($request->expectsJson()) { $after=(int)$request->input('after',0); $items=$event->registrations()->with('participant')->where('id','>',$after)->orderBy('id')->limit(50)->get(); return response()->json(['data'=>$items,'next_cursor'=>$items->max('id'),'last_updated'=>now()->toIso8601String()]); }
         return view('smart-event.registration.monitor', compact('event', 'stats', 'categories', 'organizations', 'recent'));
     }
@@ -429,7 +429,7 @@ class SmartEventController extends Controller
 
     public function register(Request $request, SmartEvent $event)
     {
-        $this->ensure($request, $event, 'participants.manage');
+        abort_unless($event->allowsScanning($request->user()), 403);
         $data = $request->validate(['token' => 'required|string|size:64', 'idempotency_key' => 'required|string|max:80', 'device_identifier' => 'nullable|string|max:120', 'distributed' => 'nullable|boolean']);
         $welcome = app(SmartEventWelcomeQueueService::class);
         try {

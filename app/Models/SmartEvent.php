@@ -39,6 +39,12 @@ class SmartEvent extends Model
 
     public function displays(): HasMany { return $this->hasMany(SmartEventDisplay::class, 'event_id'); }
 
+    /** Boleh mencatat presensi: petugas presensi maupun pengelola peserta. */
+    public function allowsScanning(User $user): bool
+    {
+        return $this->allows($user, 'attendance.scan') || $this->allows($user, 'participants.manage');
+    }
+
     public function allows(User $user, string $permission): bool
     {
         if ($user->role === 'super_admin') return true;

@@ -38,6 +38,7 @@
             @if($event->tagline)<p class="se-tagline">{{ $event->tagline }}</p>@endif
             <hr class="se-rule">
             <p class="se-hint"><i class="bx bx-qr-scan" aria-hidden="true"></i>Silakan tunjukkan Smart ID Card Anda</p>
+            <p class="se-alert" id="sc-trouble" role="status" hidden></p>
             <p class="se-alert" id="sc-unpaired" role="status" hidden>Layar ini belum terhubung, sehingga nama peserta tidak akan muncul. Buat link di menu <strong>Display</strong>, lalu buka link itu di perangkat ini.</p>
         </section>
         <section id="sc-active" role="status" aria-live="polite" hidden>
@@ -90,6 +91,16 @@
 
     let soundReady = false;
     let lastNotice = 0;
+    let failures = 0;
+    // Gangguan sesaat diabaikan; peringatan baru muncul bila berulang.
+    const trouble = message => {
+        idle();
+        $('sc-trouble').textContent = message;
+        $('sc-trouble').hidden = !message;
+    };
+    const failed = () => {
+        if (++failures >= 5) trouble('Layar tidak tersambung ke server, sehingga nama peserta tidak muncul. Periksa koneksi internet.');
+    };
     const headers = token => ({ Authorization: 'Bearer ' + token, Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf });
     const icons = { success: 'bx-check', vip: 'bx-star', duplicate: 'bx-time-five', failed: 'bx-x' };
     const sounds = { success: 'success', vip: 'vip', duplicate: 'duplicate', failed: 'error' };
@@ -194,7 +205,10 @@
             const response = await fetch(claimUrl, { method: 'POST', headers: headers(token) });
             if (response.status === 419) return location.reload();
             if (response.status === 403) { localStorage.removeItem(storageKey); return idle(); }
-            if (!response.ok) return;
+            if (response.status === 401) return trouble('Sesi masuk berakhir. Muat ulang halaman ini, lalu masuk kembali.');
+            if (!response.ok) return failed();
+            failures = 0;
+            trouble('');
             const data = await response.json();
             $('sc-welcome').classList.toggle('is-compact', data.state.mode === 'compact');
             $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : [data.session, location_].filter(Boolean).join(' · '));
@@ -209,7 +223,7 @@
                 idle();
             }
         } catch (error) {
-            idle();
+            failed();
         } finally {
             setTimeout(poll, wait);
         }
