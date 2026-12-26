@@ -22,7 +22,9 @@
     <div class="se-pyar" id="sc-pyar" aria-hidden="true"></div>
     <aside class="se-panel" id="sc-panel" aria-label="Daftar hadir" hidden>
         <header>
-            <div><h2>Daftar Hadir</h2><p id="sc-panel-info">Memuat…</p></div>
+            <h2>Daftar Hadir</h2>
+            <p class="se-count"><strong id="sc-panel-count">–</strong><span><span id="sc-panel-info">Memuat…</span><b id="sc-panel-session"></b></span></p>
+            <span class="se-progress" aria-hidden="true"><i id="sc-panel-bar"></i></span>
             <button type="button" id="sc-panel-close" aria-label="Tutup daftar hadir"><i class="bx bx-x" aria-hidden="true"></i></button>
         </header>
         <ul id="sc-panel-list"></ul>
@@ -348,28 +350,35 @@
     };
 
     // Panel daftar hadir menggeser layar utama, tanpa pindah halaman.
-    let panelTimer = null;
+    let panelTimer = null, seen = null;
     const loadAttendees = async () => {
         clearTimeout(panelTimer);
         try {
             const response = await fetch(attendeesUrl, { method: 'POST', headers: headers(localStorage.getItem(storageKey)) });
             if (!response.ok) throw new Error();
             const data = await response.json();
-            $('sc-panel-info').textContent = data.closed ? 'Belum ada sesi yang dibuka' : [data.arrived + ' / ' + data.total + ' hadir', data.session].filter(Boolean).join(' · ');
+            $('sc-panel-count').textContent = data.closed ? '–' : data.arrived;
+            $('sc-panel-info').textContent = data.closed ? 'Belum ada sesi yang dibuka' : 'dari ' + data.total + ' tamu sudah hadir';
+            $('sc-panel-session').textContent = data.session || '';
+            $('sc-panel-bar').style.width = (data.total ? Math.min(100, data.arrived / data.total * 100) : 0) + '%';
             const rows = data.items.map(item => {
                 const row = document.createElement('li');
-                if (item.vip) row.className = 'is-vip';
-                const person = document.createElement('div');
-                [['strong', item.name], ['span', item.organization]].forEach(([tag, text]) => {
-                    const part = document.createElement(tag);
+                const key = item.name + '|' + item.time;
+                // Hanya nama yang baru datang yang disorot, bukan seluruh daftar tiap kali dimuat ulang.
+                row.className = [item.vip ? 'is-vip' : '', seen && !seen.has(key) ? 'is-new' : ''].join(' ').trim();
+                const add = (parent, tag, text) => {
+                    const part = parent.appendChild(document.createElement(tag));
                     part.textContent = text || '';
-                    person.appendChild(part);
-                });
-                const time = document.createElement('time');
-                time.textContent = item.time;
-                row.append(person, time);
+                    return part;
+                };
+                add(row, 'time', item.time);
+                const person = add(row, 'div', '');
+                add(person, 'strong', item.name);
+                add(person, 'span', item.organization);
+                if (item.vip) add(person, 'em', 'Tamu kehormatan');
                 return row;
             });
+            seen = new Set(data.items.map(item => item.name + '|' + item.time));
             if (!rows.length) {
                 const empty = document.createElement('li');
                 empty.className = 'is-empty';
