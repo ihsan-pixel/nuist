@@ -12,6 +12,11 @@ class SmartEventSessionAttendance extends Model
 
     protected $casts = ['attended_at' => 'datetime'];
 
+    public function participant()
+    {
+        return $this->belongsTo(SmartEventParticipant::class, 'participant_id');
+    }
+
     public function session()
     {
         return $this->belongsTo(SmartEventSession::class, 'session_id');

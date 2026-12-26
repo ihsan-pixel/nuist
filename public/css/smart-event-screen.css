@@ -131,23 +131,24 @@ body{margin:0;background:#002524}
 .se-screen.has-panel::before{right:calc(var(--panel) + 1.4vmin)}
 .se-screen.has-panel::after{right:calc(var(--panel) + 2.4vmin)}
 /* Lembar buku tamu: kertas krem dengan bingkai emas yang senada dengan layar, tanpa kotak per baris. */
-.se-panel{--ink:#0b3b38;--soft:#63736c;--line:rgba(11,59,56,.13);position:fixed;top:1.4vmin;right:1.4vmin;bottom:1.4vmin;z-index:4;display:flex;flex-direction:column;width:calc(var(--panel) - 1.4vmin);box-sizing:border-box;padding:clamp(18px,3vmin,60px) clamp(20px,3vmin,60px) clamp(10px,1.6vmin,32px);border-radius:4px;background:linear-gradient(180deg,#fbf7ea,#f3ecd9);box-shadow:-18px 0 50px rgba(0,0,0,.28);color:var(--ink);text-align:left;animation:se-slide .45s cubic-bezier(.2,.8,.2,1) both}
+.se-panel{--ink:#0b3b38;--soft:#63736c;--line:rgba(11,59,56,.13);position:fixed;top:1.4vmin;right:1.4vmin;bottom:1.4vmin;z-index:4;display:flex;flex-direction:column;width:calc(var(--panel) - 1.4vmin);box-sizing:border-box;padding:clamp(16px,2.4vmin,48px) clamp(18px,2.4vmin,48px) clamp(10px,1.4vmin,28px);border-radius:4px;background:linear-gradient(180deg,#fbf7ea,#f3ecd9);box-shadow:-18px 0 50px rgba(0,0,0,.28);color:var(--ink);text-align:left;animation:se-slide .45s cubic-bezier(.2,.8,.2,1) both}
 .se-panel::before{content:'';position:absolute;inset:clamp(6px,.9vmin,18px);border:1px solid rgba(168,135,58,.45);pointer-events:none}
 .se-panel header{position:relative;text-align:center}
-.se-panel h2{margin:0;color:#8a6b24;font-size:clamp(12px,1.6vmin,32px);font-weight:600;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase}
-.se-count{display:flex;align-items:center;justify-content:center;gap:.6em;margin:clamp(8px,1.4vmin,28px) 0 0;font-size:clamp(13px,1.6vmin,32px);line-height:1.35}
-.se-count strong{font-size:clamp(44px,8vmin,168px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.se-panel h2{margin:0;color:#8a6b24;font-size:clamp(10px,1.2vmin,24px);font-weight:600;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase}
+.se-count{display:flex;align-items:center;justify-content:center;gap:.6em;margin:clamp(6px,1vmin,20px) 0 0;font-size:clamp(11px,1.25vmin,25px);line-height:1.35}
+.se-count strong{font-size:clamp(30px,4.6vmin,96px);font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
 .se-count>span{text-align:left;color:var(--soft)}
 .se-count b{display:block;color:var(--ink);font-weight:600}
-.se-progress{display:block;height:3px;margin:clamp(12px,1.8vmin,36px) 0 0;background:var(--line)}
+.se-progress{display:block;height:3px;margin:clamp(8px,1.2vmin,24px) 0 0;background:var(--line)}
 .se-progress i{display:block;width:0;height:100%;background:#a8873a;transition:width .8s ease}
 .se-panel header button{position:absolute;top:-10px;right:-12px;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;background:none;color:var(--soft);font-size:24px;cursor:pointer}
 .se-panel header button:focus-visible{outline:2px solid #a8873a}
 .se-panel ul{flex:1;margin:0;padding:0;overflow-y:auto;list-style:none;scrollbar-width:none;-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),transparent);mask-image:linear-gradient(#000 calc(100% - 40px),transparent)}
-.se-panel li{display:grid;grid-template-columns:4.2em minmax(0,1fr);gap:.8em;align-items:baseline;padding:clamp(10px,1.5vmin,30px) 0;border-bottom:1px solid var(--line);font-size:clamp(14px,1.85vmin,37px)}
+.se-panel li{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:.7em;align-items:baseline;padding:clamp(7px,1vmin,20px) 0;border-bottom:1px solid var(--line);font-size:clamp(12px,1.35vmin,27px)}
 .se-panel time{color:#8a6b24;font-size:.84em;font-weight:600;font-variant-numeric:tabular-nums}
 .se-panel li strong{display:block;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .se-panel li span{display:block;color:var(--soft);font-size:.82em;line-height:1.45}
+.se-panel li small{display:block;color:var(--ink);font-size:.78em;font-weight:600;line-height:1.5}
 .se-panel li em{display:inline-block;margin-top:.25em;color:#8a6b24;font-size:.68em;font-style:normal;font-weight:600;letter-spacing:.16em;text-transform:uppercase}
 .se-panel li em::before{content:'◆';margin-right:.6em;font-size:.8em}
 .se-panel li.is-new{animation:se-ink 2.4s ease-out}

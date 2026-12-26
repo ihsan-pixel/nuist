@@ -397,7 +397,8 @@ class SmartEventController extends Controller
         $hasSessions = $event->sessions()->exists();
         $session = $hasSessions ? $event->activeSession() : null;
         [$query, $column] = $hasSessions
-            ? [SmartEventSessionAttendance::where('session_id', $session?->id ?? 0), 'attended_at']
+            // Di luar jam sesi, presensi semua sesi tetap ditampilkan.
+            ? [SmartEventSessionAttendance::where('event_id', $event->id)->when($session, fn ($q) => $q->where('session_id', $session->id))->with('session'), 'attended_at']
             : [SmartEventRegistration::where('event_id', $event->id), 'registered_at'];
         $query->whereHas('participant', $audience);
         $timezone = $event->timezone ?: config('app.timezone');
@@ -409,12 +410,13 @@ class SmartEventController extends Controller
         return response()->json([
             'session' => $session?->name,
             'closed' => $hasSessions && ! $session,
-            'arrived' => $query->count(),
+            'arrived' => (clone $query)->distinct()->count('participant_id'),
             'total' => $event->participants()->where('is_active', true)->whereIn('is_vip', $flags)->count(),
             'items' => $items->map(fn ($item) => [
                 'name' => $item->participant->full_name,
                 'organization' => $item->participant->organization,
                 'vip' => (bool) $item->participant->is_vip,
+                'session' => $hasSessions ? $item->session?->name : null,
                 'time' => ($at = $item->{$column}->copy()->setTimezone($timezone))->format($at->isSameDay(now($timezone)) ? 'H:i' : 'd/m H:i'),
             ]),
         ]);

@@ -478,6 +478,18 @@ class SmartEventFoundationTest extends TestCase
         $scan($private, $gate)->assertOk()->assertJsonPath('on_screen', false);
         $list()->assertOk()->assertJsonPath('arrived', 2)->assertJsonPath('total', 2)->assertJsonCount(1, 'items')->assertJsonPath('items.0.name', 'Peserta Terbuka')->assertDontSee('Peserta Tertutup');
 
+        // Yang terakhir presensi tampil paling atas, lengkap dengan nama sesinya; di luar jam sesi tetap terlihat.
+        $later = $make('3', ['full_name' => 'Peserta Sesi']);
+        $session = $event->sessions()->create(['name' => 'Sesi Siang', 'opens_at' => now()->subHour(), 'closes_at' => now()->addHour()]);
+        $this->travel(1)->minutes();
+        $scan($open, $gate)->assertOk();
+        $this->travel(1)->minutes();
+        $scan($later, $gate)->assertOk();
+        $list()->assertJsonPath('session', 'Sesi Siang')->assertJsonPath('items.0.name', 'Peserta Sesi')->assertJsonPath('items.0.session', 'Sesi Siang')->assertJsonPath('items.1.name', 'Peserta Terbuka');
+        $this->travel(2)->hours();
+        $list()->assertJsonPath('closed', true)->assertJsonPath('arrived', 2)->assertJsonPath('items.0.session', $session->name);
+        $this->travelBack();
+
         $this->get(route('smart-event.welcome.screen', $event))->assertOk()->assertSee('sc-panel', false)->assertSee('seQrReader', false);
         $this->get(route('smart-event.displays.index', $event))->assertOk()->assertSee('name="scan"', false);
     }

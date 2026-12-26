@@ -357,13 +357,13 @@
             const response = await fetch(attendeesUrl, { method: 'POST', headers: headers(localStorage.getItem(storageKey)) });
             if (!response.ok) throw new Error();
             const data = await response.json();
-            $('sc-panel-count').textContent = data.closed ? '–' : data.arrived;
-            $('sc-panel-info').textContent = data.closed ? 'Belum ada sesi yang dibuka' : 'dari ' + data.total + ' tamu sudah hadir';
-            $('sc-panel-session').textContent = data.session || '';
+            $('sc-panel-count').textContent = data.arrived;
+            $('sc-panel-info').textContent = 'dari ' + data.total + ' tamu sudah hadir';
+            $('sc-panel-session').textContent = data.session || (data.closed ? 'Semua sesi' : '');
             $('sc-panel-bar').style.width = (data.total ? Math.min(100, data.arrived / data.total * 100) : 0) + '%';
             const rows = data.items.map(item => {
                 const row = document.createElement('li');
-                const key = item.name + '|' + item.time;
+                const key = [item.name, item.session, item.time].join('|');
                 // Hanya nama yang baru datang yang disorot, bukan seluruh daftar tiap kali dimuat ulang.
                 row.className = [item.vip ? 'is-vip' : '', seen && !seen.has(key) ? 'is-new' : ''].join(' ').trim();
                 const add = (parent, tag, text) => {
@@ -375,10 +375,11 @@
                 const person = add(row, 'div', '');
                 add(person, 'strong', item.name);
                 add(person, 'span', item.organization);
+                if (item.session) add(person, 'small', item.session);
                 if (item.vip) add(person, 'em', 'Tamu kehormatan');
                 return row;
             });
-            seen = new Set(data.items.map(item => item.name + '|' + item.time));
+            seen = new Set(data.items.map(item => [item.name, item.session, item.time].join('|')));
             if (!rows.length) {
                 const empty = document.createElement('li');
                 empty.className = 'is-empty';
@@ -386,6 +387,8 @@
                 rows.push(empty);
             }
             $('sc-panel-list').replaceChildren(...rows);
+            // Ada yang baru datang: kembali ke atas agar langsung terlihat.
+            if (rows.some(row => row.classList.contains('is-new'))) $('sc-panel-list').scrollTop = 0;
         } catch (error) {
             $('sc-panel-info').textContent = 'Daftar belum dapat dimuat';
         }
@@ -422,6 +425,7 @@
             $('sc-welcome').classList.toggle('is-compact', data.state.mode === 'compact');
             $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : [data.session, location_].filter(Boolean).join(' · '));
             if (data.job) {
+                if (!$('sc-panel').hidden) loadAttendees();
                 await hold(showArrival(data));
                 await fetch(ackUrl.replace('/jobs/0/', '/jobs/' + data.job.id + '/'), { method: 'POST', headers: headers(token), body: JSON.stringify({ status: 'completed', claim_token: data.claim_token }) });
                 wait = 300;
