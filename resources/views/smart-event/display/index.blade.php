@@ -47,9 +47,10 @@
     <div class="alert alert-danger mt-3 mb-0" id="pair-error" role="alert" hidden>Link gagal dibuat. Muat ulang halaman lalu coba lagi.</div>
 </section>
 
+@if($errors->has('audience'))<div class="alert alert-danger" role="alert">{{ $errors->first('audience') }}</div>@endif
 <section class="se-surface">
     <div class="table-responsive"><table class="table align-middle">
-        <thead><tr><th>Display</th><th>Lokasi</th><th>Status</th><th>Bunyi</th><th class="text-end">Aksi</th></tr></thead>
+        <thead><tr><th>Display</th><th>Lokasi</th><th>Status</th><th>Menampilkan</th><th class="text-end">Aksi</th></tr></thead>
         <tbody>
         @forelse($displays as $display)
             @php($online = $display->is_active && $display->last_seen_at && $display->last_seen_at->gt(now()->subMinutes(2)))
@@ -57,11 +58,24 @@
                 <td class="fw-semibold">{{ $display->name }}</td>
                 <td>{{ $display->location ?: '—' }}</td>
                 <td><span class="badge {{ $online ? 'bg-success' : 'bg-secondary' }}">{{ ! $display->is_active ? 'Dicabut' : ($online ? 'Online' : 'Offline') }}</span></td>
-                <td>{{ $display->is_audio_leader ? 'Sumber bunyi' : '—' }}</td>
+                <td>
+                    @if($display->is_active && auth()->user()->role === 'super_admin')
+                        <form method="post" action="{{ route('smart-event.displays.settings', [$event, $display]) }}" class="d-flex flex-wrap align-items-center gap-3">@csrf
+                            @foreach(\App\Models\SmartEventDisplay::AUDIENCES as $value => $label)
+                                <label class="form-check mb-0"><input class="form-check-input" type="checkbox" name="audience[]" value="{{ $value }}" @checked(in_array($value, $display->audience(), true))> <span class="form-check-label">{{ $label }}</span></label>
+                            @endforeach
+                            <select class="form-select form-select-sm w-auto" name="scan" aria-label="Cara scan di layar {{ $display->name }}">@foreach(\App\Models\SmartEventDisplay::SCAN_MODES as $value => $label)<option value="{{ $value }}" @selected($display->scanMode() === $value)>{{ $label }}</option>@endforeach</select>
+                            <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="list" value="1" @checked($display->showsAttendanceList())> <span class="form-check-label">Daftar Hadir</span></label>
+                            <label class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" name="sound" value="1" @checked(! $display->is_muted)> <span class="form-check-label">Bunyi</span></label>
+                            <button class="btn btn-sm btn-success">Simpan</button>
+                        </form>
+                    @else
+                        {{ $display->audienceLabel() }}<div class="small text-muted">{{ $display->is_muted ? 'Senyap' : 'Berbunyi' }} · {{ \App\Models\SmartEventDisplay::SCAN_MODES[$display->scanMode()] }}</div>
+                    @endif
+                </td>
                 <td class="text-end">
                     @if($display->is_active)
                         <div class="d-inline-flex flex-wrap justify-content-end gap-1">
-                            @unless($display->is_audio_leader)<form method="post" action="{{ route('smart-event.displays.audio', [$event, $display]) }}">@csrf<input type="hidden" name="is_audio_leader" value="1"><button class="btn btn-sm btn-outline-secondary">Jadikan sumber bunyi</button></form>@endunless
                             <button class="btn btn-sm btn-outline-secondary" type="button" data-rotate="{{ route('smart-event.displays.rotate', [$event, $display], false) }}">Link baru</button>
                             <form method="post" action="{{ route('smart-event.displays.revoke', [$event, $display]) }}">@csrf<button class="btn btn-sm btn-outline-danger">Cabut akses</button></form>
                         </div>

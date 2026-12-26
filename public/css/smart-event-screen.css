@@ -108,3 +108,34 @@ body{margin:0;background:#002524}
 .se-flash{position:absolute;inset:0;background:radial-gradient(circle at 50% 48%,rgba(255,250,225,.85) 0,rgba(246,220,143,.35) 25%,transparent 60%);animation:se-flash .9s ease-out forwards}
 @keyframes se-flash{0%{opacity:0;transform:scale(.3)}18%{opacity:1}100%{opacity:0;transform:scale(1.6)}}
 .se-screen[data-state=duplicate] .se-burst{animation:se-burst 1.5s ease-out both}
+/* Kamera scan di sudut layar. */
+.se-cam{position:fixed;left:clamp(20px,3vw,70px);bottom:clamp(90px,14vmin,280px);z-index:3;width:clamp(180px,26vmin,480px);padding:8px;border:1px solid rgba(212,178,95,.55);border-radius:12px;background:rgba(0,0,0,.4)}
+.se-cam video{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;background:#000;transform:scaleX(-1)}
+.se-cam p{margin:6px 0 0;font-size:clamp(12px,1.5vmin,28px);color:#fff}
+.se-cam button{margin-top:8px;padding:8px 14px;border:0;border-radius:6px;background:var(--gold);color:#002524;font-weight:600}
+/* Isi utama diberi ruang agar tidak tertutup kotak kamera. */
+@media (orientation:landscape){.se-screen.has-cam .se-main{padding-left:calc(clamp(180px,26vmin,480px) + clamp(20px,3vw,70px) + 36px)}}
+@media (orientation:portrait){.se-screen.has-cam .se-main{padding-bottom:calc(clamp(180px,26vmin,480px) * .75 + 90px)}}
+/* Panel daftar hadir: layar utama menyempit, tidak tertutup. */
+.se-screen{box-sizing:border-box;--panel:clamp(300px,28vw,720px);transition:padding .35s ease}
+.se-screen.has-panel{padding-right:var(--panel)}
+.se-panel{position:fixed;top:0;right:0;bottom:0;z-index:4;display:flex;flex-direction:column;width:var(--panel);box-sizing:border-box;border-left:1px solid rgba(212,178,95,.55);background:rgba(0,24,25,.96);text-align:left;animation:se-slide .35s ease both}
+.se-panel header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:clamp(18px,2.6vmin,52px);border-bottom:1px solid rgba(212,178,95,.3)}
+.se-panel h2{margin:0;color:var(--gold);font-size:clamp(20px,2.8vmin,56px)}
+.se-panel header p{margin:4px 0 0;color:rgba(255,255,255,.75);font-size:clamp(13px,1.7vmin,34px)}
+.se-panel header button{display:grid;place-items:center;width:44px;height:44px;flex:none;border:1px solid rgba(255,255,255,.28);border-radius:8px;background:transparent;color:#fff;font-size:24px}
+.se-panel ul{flex:1;margin:0;padding:0 clamp(18px,2.6vmin,52px) 24px;overflow-y:auto;list-style:none}
+.se-panel li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:clamp(10px,1.4vmin,26px) 0;border-bottom:1px solid rgba(255,255,255,.1);font-size:clamp(14px,1.9vmin,38px)}
+.se-panel li strong{display:block;color:#fff}
+.se-panel li span{display:block;color:rgba(255,255,255,.62);font-size:.82em}
+.se-panel li.is-vip strong{color:var(--gold)}
+.se-panel time{flex:none;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.8)}
+@keyframes se-slide{from{transform:translateX(100%)}to{transform:none}}
+/* Layar tegak: panel naik dari bawah. */
+@media (orientation:portrait){
+ .se-screen.has-panel{padding-right:0;padding-bottom:45vh}
+ .se-panel{top:auto;left:0;width:100%;height:45vh;border-left:0;border-top:1px solid rgba(212,178,95,.55);animation-name:se-rise-panel}
+ .se-cam{left:50%;transform:translateX(-50%);bottom:clamp(120px,14vmin,300px)}
+ .se-screen.has-panel .se-cam{bottom:calc(45vh + clamp(120px,14vmin,300px))}
+}
+@keyframes se-rise-panel{from{transform:translateY(100%)}to{transform:none}}

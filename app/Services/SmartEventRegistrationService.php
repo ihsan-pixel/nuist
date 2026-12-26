@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\SmartEvent;
+use App\Models\SmartEventDisplay;
 use App\Models\SmartEventRegistration;
 use App\Models\SmartEventSessionAttendance;
 use App\Models\SmartEventVipNotification;
@@ -23,7 +24,7 @@ class SmartEventRegistrationService
      * Catat kedatangan, dan presensi sesi bila event memakai sesi. Relasi "sessionAttendance"
      * pada hasilnya berisi presensi sesi yang sedang dibuka, atau null bila event tanpa sesi.
      */
-    public function register(Request $request, SmartEvent $event, array $data): SmartEventRegistration
+    public function register(Request $request, SmartEvent $event, array $data, ?SmartEventDisplay $scannedAt = null): SmartEventRegistration
     {
         [$registration, $attendance] = DB::transaction(function () use ($request, $event, $data) {
             $locked = SmartEvent::whereKey($event->id)->lockForUpdate()->firstOrFail();
@@ -58,22 +59,28 @@ class SmartEventRegistrationService
         }, 5);
 
         $registration->load('participant')->setRelation('sessionAttendance', $attendance);
-        $this->announce($event, $registration, $attendance);
+        $this->announce($event, $registration, $attendance, $scannedAt);
 
         return $registration;
     }
 
     /** Antrean layar sambutan (sekali per sesi) dan pemberitahuan VIP (sekali saat pertama datang). */
-    private function announce(SmartEvent $event, SmartEventRegistration $registration, ?SmartEventSessionAttendance $attendance): void
+    private function announce(SmartEvent $event, SmartEventRegistration $registration, ?SmartEventSessionAttendance $attendance, ?SmartEventDisplay $scannedAt): void
     {
         $participant = $registration->participant;
         $isNew = $attendance ? $attendance->wasRecentlyCreated : $registration->wasRecentlyCreated;
 
         if ($isNew && ! $participant->public_welcome_opt_out) {
-            SmartEventWelcomeJob::firstOrCreate(
-                ['idempotency_key' => $attendance ? 'welcome-session-'.$attendance->id : 'welcome-'.$registration->id],
-                ['event_id' => $event->id, 'registration_id' => $registration->id, 'participant_id' => $participant->id, 'session_id' => $attendance?->session_id, 'status' => 'pending', 'priority' => $participant->is_vip ? 100 : 0],
-            );
+            $screens = $event->displays()->where('is_active', true)->get();
+            // Belum ada layar: satu antrean umum, diambil layar pertama yang cocok.
+            $targets = $screens->isEmpty() ? [null] : $screens->filter(fn ($screen) => $screen->id !== $scannedAt?->id && $screen->shows($participant));
+            $key = $attendance ? 'welcome-session-'.$attendance->id : 'welcome-'.$registration->id;
+            foreach ($targets as $screen) {
+                SmartEventWelcomeJob::firstOrCreate(
+                    ['idempotency_key' => $screen ? $key.'-d'.$screen->id : $key],
+                    ['event_id' => $event->id, 'display_id' => $screen?->id, 'registration_id' => $registration->id, 'participant_id' => $participant->id, 'session_id' => $attendance?->session_id, 'status' => 'pending', 'priority' => $participant->is_vip ? 100 : 0],
+                );
+            }
         }
 
         if ($registration->wasRecentlyCreated && $participant->is_vip) {

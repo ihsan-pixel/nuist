@@ -42,12 +42,13 @@ $registerSmartEventRoutes = function () {
         Route::post('/events/{event}/displays/{display}/heartbeat', [SmartEventController::class, 'displayHeartbeat'])->name('displays.heartbeat');
         Route::post('/events/{event}/displays', [SmartEventController::class, 'displayRegister'])->name('displays.register');
         Route::post('/events/{event}/displays/{display}/revoke', [SmartEventController::class, 'displayRevoke'])->name('displays.revoke');
+        Route::post('/events/{event}/welcome/attendees', [SmartEventController::class, 'displayAttendees'])->name('welcome.attendees');
         Route::post('/events/{event}/welcome/claim', [SmartEventController::class, 'displayClaim'])->name('welcome.claim');
         Route::post('/events/{event}/welcome/jobs/{job}/ack', [SmartEventController::class, 'displayAcknowledge'])->name('welcome.ack');
         Route::get('/events/{event}/welcome', [SmartEventController::class, 'welcome'])->name('welcome.screen');
         Route::get('/events/{event}/displays', [SmartEventController::class, 'displays'])->name('displays.index');
         Route::post('/events/{event}/displays/{display}/rotate', [SmartEventController::class, 'displayRotate'])->name('displays.rotate');
-        Route::post('/events/{event}/displays/{display}/audio', [SmartEventController::class, 'displayAudio'])->name('displays.audio');
+        Route::post('/events/{event}/displays/{display}/settings', [SmartEventController::class, 'displaySettings'])->name('displays.settings');
         Route::get('/events/{event}/attendance', [SmartEventController::class, 'attendance'])->name('attendance.dashboard');
         Route::get('/events/{event}/welcome/controller', [SmartEventController::class, 'welcomeController'])->name('welcome.controller');
         Route::post('/events/{event}/welcome/action/{action}', [SmartEventController::class, 'welcomeAction'])->name('welcome.action');

@@ -20,6 +20,18 @@
         @endforeach
     </div>
     <div class="se-pyar" id="sc-pyar" aria-hidden="true"></div>
+    <div class="se-cam" id="sc-cam" hidden>
+        <video id="sc-video" muted playsinline aria-label="Kamera scan kartu"></video>
+        <button type="button" id="sc-cam-start" hidden>Nyalakan kamera</button>
+        <p id="sc-cam-text">Arahkan kartu ke kamera</p>
+    </div>
+    <aside class="se-panel" id="sc-panel" aria-label="Daftar hadir" hidden>
+        <header>
+            <div><h2>Daftar Hadir</h2><p id="sc-panel-info">Memuat…</p></div>
+            <button type="button" id="sc-panel-close" aria-label="Tutup daftar hadir"><i class="bx bx-x" aria-hidden="true"></i></button>
+        </header>
+        <ul id="sc-panel-list"></ul>
+    </aside>
     <header class="se-top">
         <div class="se-logos">
             @forelse($logos as $path)
@@ -37,7 +49,7 @@
             <h1>{{ $event->name }}</h1>
             @if($event->tagline)<p class="se-tagline">{{ $event->tagline }}</p>@endif
             <hr class="se-rule">
-            <p class="se-hint"><i class="bx bx-qr-scan" aria-hidden="true"></i>Silakan tunjukkan Smart ID Card Anda</p>
+            <p class="se-hint"><i class="bx bx-qr-scan" aria-hidden="true"></i><span id="sc-hint">Silakan tunjukkan Smart ID Card Anda</span></p>
             <p class="se-alert" id="sc-trouble" role="status" hidden></p>
             <p class="se-alert" id="sc-unpaired" role="status" hidden>Layar ini belum terhubung, sehingga nama peserta tidak akan muncul. Buat link di menu <strong>Display</strong>, lalu buka link itu di perangkat ini.</p>
         </section>
@@ -57,11 +69,13 @@
             <span id="sc-held" role="status">{{ $event->location_name }}</span>
         </span>
         <span class="se-tools">
+            <button type="button" id="sc-list" aria-expanded="false" aria-controls="sc-panel" hidden><i class="bx bx-list-ul" aria-hidden="true"></i><span>Daftar Hadir</span></button>
             <button type="button" id="sc-activate"><i class="bx bx-volume-mute" aria-hidden="true"></i><span>Aktifkan bunyi</span></button>
             <button type="button" id="sc-fullscreen"><i class="bx bx-fullscreen" aria-hidden="true"></i><span>Layar penuh</span></button>
         </span>
     </footer>
 </div>
+@include('smart-event.partials.qr-reader')
 <script src="{{ asset('js/smart-event-sound.js') }}?v={{ @filemtime(public_path('js/smart-event-sound.js')) }}"></script>
 <script>
 (() => {
@@ -72,6 +86,8 @@
     const eventName = {{ \Illuminate\Support\Js::from($event->name) }};
     const location_ = {{ \Illuminate\Support\Js::from($event->location_name) }} || '';
     const timeZone = {{ \Illuminate\Support\Js::from($event->timezone ?: 'Asia/Jakarta') }};
+    const registerUrl = {{ \Illuminate\Support\Js::from(route('smart-event.registration.register', $event, false)) }};
+    const attendeesUrl = {{ \Illuminate\Support\Js::from(route('smart-event.welcome.attendees', $event, false)) }};
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
 
     // Link pairing membawa kode di bagian "#", yang tidak pernah dikirim ke server.
@@ -136,7 +152,11 @@
         }
     };
 
+    // Selama hasil scan di layar ini tampil, antrean dari layar lain menunggu.
+    let localUntil = 0, localTimer = null, scanMode = 'off', lastAudio = { enabled: true, volume: 1 };
+
     const idle = () => {
+        if (Date.now() < localUntil) return;
         $('sc-welcome').dataset.state = 'idle';
         $('sc-idle').hidden = false;
         $('sc-active').hidden = true;
@@ -196,9 +216,177 @@
     const hold = duration => new Promise(resolve => setTimeout(resolve, duration));
 
     // Satu putaran selesai dulu baru putaran berikutnya, agar nama tidak saling menimpa.
+    const readQr = window.seQrReader($('sc-video'));
+    let stream = null, cameraTimer = null, cameraWanted = false, scanning = false, lastCode = '', lastAt = 0;
+
+    const showLocal = (kind, content, duration) => {
+        clearTimeout(localTimer);
+        localUntil = Date.now() + duration;
+        present(kind, content, lastAudio);
+        localTimer = setTimeout(() => { localUntil = 0; idle(); }, duration);
+    };
+    const reject = message => showLocal('failed', { status: 'Presensi belum berhasil', message }, 4000);
+
+    // Dipakai kamera maupun scanner USB.
+    const submitCode = async code => {
+        const token = (code.match(/[a-f0-9]{64}/i)?.[0] || '0'.repeat(64)).toLowerCase();
+        const held = token === lastCode && Date.now() - lastAt < 4000;
+        lastAt = Date.now();
+        if (scanning || held || scanMode === 'off') return;
+        scanning = true;
+        lastCode = token;
+        const display = localStorage.getItem(storageKey);
+        const abort = new AbortController();
+        const limit = setTimeout(() => abort.abort(), 12000);
+        try {
+            const response = await fetch(registerUrl, {
+                method: 'POST',
+                signal: abort.signal,
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ token, display_token: display, idempotency_key: Date.now().toString(36) + Math.random().toString(36).slice(2), device_identifier: ('layar ' + navigator.userAgent).slice(0, 100) }),
+            });
+            if (response.status === 419) return location.reload();
+            if (response.status === 401 || response.status === 403) return reject('Perangkat ini belum punya izin presensi. Hubungi panitia.');
+            if (response.status === 429 || response.status >= 500) { lastCode = ''; return reject('Server sedang sibuk. Tunggu sebentar lalu scan lagi.'); }
+            const data = await response.json();
+            if (!response.ok) return reject(data.message || 'QR kartu tidak dikenali.');
+            const kind = data.duplicate ? 'duplicate' : (data.vip ? 'vip' : 'success');
+            const session = data.session ? data.session + ' · ' : '';
+            showLocal(kind, {
+                status: data.duplicate ? 'Presensi sudah dilakukan' : (data.vip ? 'Selamat datang, tamu kehormatan' : 'Presensi berhasil'),
+                greeting: data.vip && !data.duplicate ? '' : 'Selamat Datang',
+                // Peserta yang menolak tampil: presensi tercatat tanpa menyebut nama.
+                name: data.on_screen ? data.name : '',
+                meta: data.on_screen ? [data.position, data.organization].filter(Boolean).join(' · ') : '',
+                message: data.duplicate ? 'Anda sudah tercatat hadir.' : 'Selamat mengikuti ' + session + eventName + '.',
+            }, data.vip && !data.duplicate ? 6000 : 4000);
+            if (!$('sc-panel').hidden) loadAttendees();
+        } catch (error) {
+            lastCode = '';
+            reject('Koneksi bermasalah, presensi belum tercatat. Scan lagi.');
+        } finally {
+            clearTimeout(limit);
+            scanning = false;
+        }
+    };
+
+    // Scanner USB mengetik isi QR seperti papan ketik, biasanya diakhiri Enter.
+    let typed = '', typedTimer = null;
+    const flushTyped = () => {
+        clearTimeout(typedTimer);
+        const code = typed;
+        typed = '';
+        if (code.length >= 20) submitCode(code);
+    };
+    document.addEventListener('keydown', event => {
+        if (scanMode !== 'usb' || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'Enter') {
+            if (typed) { event.preventDefault(); flushTyped(); }
+            return;
+        }
+        if (event.key.length !== 1) return;
+        event.preventDefault();
+        typed += event.key;
+        clearTimeout(typedTimer);
+        typedTimer = setTimeout(flushTyped, 500);
+    });
+
+    const scanFrame = async () => {
+        if (!stream) return;
+        const video = $('sc-video');
+        if (!scanning && video.readyState >= 2 && video.videoWidth) {
+            try {
+                const code = await readQr();
+                if (code) submitCode(code);
+            } catch (error) { /* bingkai gagal dibaca, coba berikutnya */ }
+        }
+        if (stream) cameraTimer = setTimeout(scanFrame, 80);
+    };
+    const stopCamera = () => {
+        clearTimeout(cameraTimer);
+        stream?.getTracks().forEach(track => track.stop());
+        stream = null;
+    };
+    const startCamera = async () => {
+        stopCamera();
+        $('sc-cam-start').hidden = true;
+        try {
+            const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'user' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            if (!cameraWanted) return opened.getTracks().forEach(track => track.stop());
+            stream = opened;
+            $('sc-video').srcObject = stream;
+            await $('sc-video').play();
+            $('sc-cam-text').textContent = 'Arahkan kartu ke kamera';
+            scanFrame();
+        } catch (error) {
+            stopCamera();
+            $('sc-cam-text').textContent = 'Kamera tidak dapat dibuka. Izinkan kamera dan pastikan alamat memakai https.';
+            $('sc-cam-start').hidden = false;
+        }
+    };
+
+    // Mengikuti pengaturan super admin tanpa perlu memuat ulang layar.
+    const applySettings = data => {
+        lastAudio = data.audio;
+        const mode = data.can_scan ? data.display.scan : 'off';
+        scanMode = mode;
+        const camera = mode === 'camera';
+        $('sc-cam').hidden = !camera;
+        $('sc-welcome').classList.toggle('has-cam', camera);
+        if (camera !== cameraWanted) {
+            cameraWanted = camera;
+            camera ? startCamera() : stopCamera();
+        }
+        $('sc-hint').textContent = data.display.scan !== 'off' && !data.can_scan
+            ? 'Akun di perangkat ini belum punya izin presensi'
+            : (mode === 'usb' ? 'Tempelkan Smart ID Card Anda pada scanner' : 'Silakan tunjukkan Smart ID Card Anda');
+        $('sc-list').hidden = !data.display.list;
+        if (!data.display.list) togglePanel(false);
+    };
+
+    // Panel daftar hadir menggeser layar utama, tanpa pindah halaman.
+    let panelTimer = null;
+    const loadAttendees = async () => {
+        clearTimeout(panelTimer);
+        try {
+            const response = await fetch(attendeesUrl, { method: 'POST', headers: headers(localStorage.getItem(storageKey)) });
+            if (!response.ok) throw new Error();
+            const data = await response.json();
+            $('sc-panel-info').textContent = data.closed ? 'Belum ada sesi yang dibuka' : [data.arrived + ' / ' + data.total + ' hadir', data.session].filter(Boolean).join(' · ');
+            $('sc-panel-list').replaceChildren(...data.items.map(item => {
+                const row = document.createElement('li');
+                if (item.vip) row.className = 'is-vip';
+                const person = document.createElement('div');
+                [['strong', item.name], ['span', item.organization]].forEach(([tag, text]) => {
+                    const part = document.createElement(tag);
+                    part.textContent = text || '';
+                    person.appendChild(part);
+                });
+                const time = document.createElement('time');
+                time.textContent = item.time;
+                row.append(person, time);
+                return row;
+            }));
+        } catch (error) {
+            $('sc-panel-info').textContent = 'Daftar belum dapat dimuat';
+        }
+        if (!$('sc-panel').hidden) panelTimer = setTimeout(loadAttendees, 5000);
+    };
+    const togglePanel = open => {
+        if (open === !$('sc-panel').hidden) return;
+        $('sc-panel').hidden = !open;
+        $('sc-welcome').classList.toggle('has-panel', open);
+        $('sc-list').setAttribute('aria-expanded', String(open));
+        open ? loadAttendees() : clearTimeout(panelTimer);
+    };
+    $('sc-list').onclick = () => { togglePanel($('sc-panel').hidden); $('sc-list').blur(); };
+    $('sc-panel-close').onclick = () => togglePanel(false);
+    $('sc-cam-start').onclick = () => startCamera();
+
     const poll = async () => {
         let wait = 700;
         try {
+            if (Date.now() < localUntil) { wait = 300; return; }
             const token = localStorage.getItem(storageKey);
             $('sc-unpaired').hidden = Boolean(token);
             if (!token) return idle();
@@ -210,6 +398,8 @@
             failures = 0;
             trouble('');
             const data = await response.json();
+            applySettings(data);
+            if (Date.now() < localUntil) await hold(localUntil - Date.now());
             $('sc-welcome').classList.toggle('is-compact', data.state.mode === 'compact');
             $('sc-held').textContent = data.state.paused ? 'Antrean dijeda' : (data.state.mode === 'idle' ? 'Mode diam' : [data.session, location_].filter(Boolean).join(' · '));
             if (data.job) {

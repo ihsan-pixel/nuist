@@ -37,6 +37,7 @@ class SmartEventFoundationTest extends TestCase
         (require database_path('migrations/2026_12_05_000005_create_smart_event_welcome_tables.php'))->up();
         (require database_path('migrations/2026_12_05_000006_harden_smart_event_welcome_claims.php'))->up();
         (require database_path('migrations/2026_12_05_000007_add_welcome_privacy_and_display_audio_fields.php'))->up();
+        (require database_path('migrations/2026_12_26_000001_add_display_to_smart_event_welcome_jobs.php'))->up();
         (require database_path('migrations/2026_12_05_000008_add_smart_event_participant_voice_fields.php'))->up();
         (require database_path('migrations/2026_12_11_000001_create_smart_event_sessions.php'))->up();
     }
@@ -387,5 +388,97 @@ class SmartEventFoundationTest extends TestCase
         $this->get(route('smart-event.participants.index', $event))->assertForbidden();
         $this->get(route('smart-event.registration.onsite', $event))->assertForbidden();
         $this->get(route('smart-event.registration.monitor', $event))->assertForbidden();
+    }
+
+    public function test_each_screen_gets_its_own_queue_according_to_its_audience(): void
+    {
+        $admin = User::create(['name' => 'Admin Layar', 'email' => 'layar@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $operator = User::create(['name' => 'Operator Layar', 'email' => 'operator-layar@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Event Layar', 'slug' => 'event-layar', 'status' => 'published', 'created_by' => $admin->id]);
+        $this->actingAs($admin);
+        $pair = fn (string $name) => ['Authorization' => 'Bearer '.$this->postJson(route('smart-event.displays.register', $event), ['name' => $name, 'display_identifier' => $name])->json('pairing_token')];
+        $screens = ['vip' => $pair('vip'), 'a' => $pair('a'), 'b' => $pair('b')];
+        $model = fn (string $name) => $event->displays()->where('name', $name)->first();
+        foreach (['vip' => ['vip'], 'a' => ['regular'], 'b' => ['regular']] as $name => $audience) {
+            $this->post(route('smart-event.displays.settings', [$event, $model($name)]), ['audience' => $audience, 'sound' => '1'])->assertRedirect();
+        }
+        $scan = function (string $name, bool $vip, string $char) use ($event) {
+            $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-'.$char, 'full_name' => $name, 'is_vip' => $vip]);
+            $token = str_repeat($char, 64);
+            $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-'.$char, 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+            $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => $char])->assertOk();
+        };
+        $claim = fn (string $screen) => $this->postJson(route('smart-event.welcome.claim', $event), [], $screens[$screen])->assertOk();
+
+        $scan('Tamu VIP', true, '1');
+        $scan('Peserta Biasa', false, '2');
+
+        $claim('vip')->assertJsonPath('job.participant.full_name', 'Tamu VIP')->assertJsonPath('audio.enabled', true);
+        // Dua layar peserta sama-sama menampilkan nama yang sama.
+        $claim('a')->assertJsonPath('job.participant.full_name', 'Peserta Biasa');
+        $claim('b')->assertJsonPath('job.participant.full_name', 'Peserta Biasa');
+        $this->assertSame(3, $event->welcomeJobs()->count());
+
+        // "Lewati" menutup satu kedatangan di semua layar sekaligus.
+        $this->post(route('smart-event.welcome.action', [$event, 'skip']));
+        $this->assertSame(1, $event->welcomeJobs()->where('status', 'skipped')->distinct()->count('participant_id'));
+        $skipped = $event->welcomeJobs()->where('status', 'skipped')->first();
+        $this->assertSame(0, $event->welcomeJobs()->where('registration_id', $skipped->registration_id)->whereIn('status', ['pending', 'playing'])->count());
+
+        // Layar yang lama terputus tidak memutar nama basi.
+        $scan('Peserta Lama', false, '3');
+        $this->travel(10)->minutes();
+        $claim('a')->assertJsonPath('job', null);
+        $this->travelBack();
+
+        $this->actingAs($operator)->post(route('smart-event.displays.settings', [$event, $model('a')]), ['audience' => ['vip']])->assertForbidden();
+        $this->actingAs($admin)->post(route('smart-event.displays.settings', [$event, $model('a')]), ['audience' => []])->assertSessionHasErrors('audience');
+        $this->get(route('smart-event.displays.index', $event))->assertOk()->assertSee('name="audience[]"', false);
+        $this->get(route('smart-event.welcome.controller', $event))->assertOk();
+        $this->get(route('smart-event.attendance.dashboard', $event))->assertOk();
+    }
+
+    public function test_screen_can_scan_cards_and_list_attendees(): void
+    {
+        $admin = User::create(['name' => 'Admin Scan', 'email' => 'scan-layar@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Event Scan', 'slug' => 'event-scan', 'status' => 'published', 'created_by' => $admin->id]);
+        $this->actingAs($admin);
+        $pair = fn (string $name) => $this->postJson(route('smart-event.displays.register', $event), ['name' => $name, 'display_identifier' => 'scan-'.$name])->json('pairing_token');
+        [$gate, $other] = [$pair('gate'), $pair('other')];
+        $screen = $event->displays()->where('name', 'gate')->first();
+        $make = function (string $char, array $attributes) use ($event) {
+            $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-'.$char, ...$attributes]);
+            $token = str_repeat($char, 64);
+            $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-'.$char, 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+
+            return $token;
+        };
+        $open = $make('1', ['full_name' => 'Peserta Terbuka']);
+        $private = $make('2', ['full_name' => 'Peserta Tertutup']);
+        $hidden = SmartEventParticipant::where('full_name', 'Peserta Tertutup')->first();
+        $this->put(route('smart-event.participants.update', [$event, $hidden]), ['full_name' => 'Peserta Tertutup', 'is_active' => '1', 'public_welcome_opt_out' => '1'])->assertRedirect();
+        $scan = fn (string $token, ?string $display) => $this->postJson(route('smart-event.registration.register', $event), ['token' => $token, 'idempotency_key' => substr($token, 0, 8), 'display_token' => $display]);
+        $as = fn (string $token) => ['Authorization' => 'Bearer '.$token];
+        $list = fn () => $this->postJson(route('smart-event.welcome.attendees', $event), [], $as($gate));
+
+        // Sebelum diizinkan super admin, scan dan daftar hadir ditolak.
+        $scan($open, $gate)->assertForbidden();
+        $list()->assertForbidden();
+        $this->post(route('smart-event.displays.settings', [$event, $screen]), ['audience' => ['vip', 'regular'], 'sound' => '1', 'scan' => 'usb', 'list' => '1'])->assertRedirect();
+        $this->postJson(route('smart-event.welcome.claim', $event), [], $as($gate))->assertJsonPath('display.scan', 'usb')->assertJsonPath('display.list', true)->assertJsonPath('can_scan', true);
+
+        $scan($open, $gate)->assertOk()->assertJsonPath('name', 'Peserta Terbuka');
+        // Hasil sudah tampil di layar tempat scan, jadi hanya layar lain yang diantrekan.
+        $this->postJson(route('smart-event.welcome.claim', $event), [], $as($gate))->assertJsonPath('job', null);
+        $this->postJson(route('smart-event.welcome.claim', $event), [], $as($other))->assertJsonPath('job.participant.full_name', 'Peserta Terbuka');
+        $scan($open, $gate)->assertOk()->assertJsonPath('duplicate', true);
+        $scan(str_repeat('9', 64), $gate)->assertUnprocessable();
+        $this->assertSame(0, $event->activities()->whereIn('action', ['registration.duplicate', 'registration.failed'])->count());
+
+        $scan($private, $gate)->assertOk()->assertJsonPath('on_screen', false);
+        $list()->assertOk()->assertJsonPath('arrived', 2)->assertJsonPath('total', 2)->assertJsonCount(1, 'items')->assertJsonPath('items.0.name', 'Peserta Terbuka')->assertDontSee('Peserta Tertutup');
+
+        $this->get(route('smart-event.welcome.screen', $event))->assertOk()->assertSee('sc-panel', false)->assertSee('seQrReader', false);
+        $this->get(route('smart-event.displays.index', $event))->assertOk()->assertSee('name="scan"', false);
     }
 }
