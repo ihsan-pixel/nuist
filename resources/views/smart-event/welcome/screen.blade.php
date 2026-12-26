@@ -20,11 +20,6 @@
         @endforeach
     </div>
     <div class="se-pyar" id="sc-pyar" aria-hidden="true"></div>
-    <div class="se-cam" id="sc-cam" hidden>
-        <video id="sc-video" muted playsinline aria-label="Kamera scan kartu"></video>
-        <button type="button" id="sc-cam-start" hidden>Nyalakan kamera</button>
-        <p id="sc-cam-text">Arahkan kartu ke kamera</p>
-    </div>
     <aside class="se-panel" id="sc-panel" aria-label="Daftar hadir" hidden>
         <header>
             <div><h2>Daftar Hadir</h2><p id="sc-panel-info">Memuat…</p></div>
@@ -61,6 +56,14 @@
             <hr class="se-rule">
             <p class="se-note" id="sc-message"></p>
         </section>
+        <div class="se-cam" id="sc-cam" hidden>
+            <video id="sc-video" muted playsinline aria-label="Kamera scan kartu"></video>
+            <div>
+                <strong><i class="bx bx-qr-scan" aria-hidden="true"></i>Tunjukkan Smart ID Card Anda</strong>
+                <p id="sc-cam-text">Arahkan kartu ke kamera</p>
+                <button type="button" id="sc-cam-start" hidden>Nyalakan kamera</button>
+            </div>
+        </div>
     </main>
 
     <footer class="se-bottom">
@@ -353,7 +356,7 @@
             if (!response.ok) throw new Error();
             const data = await response.json();
             $('sc-panel-info').textContent = data.closed ? 'Belum ada sesi yang dibuka' : [data.arrived + ' / ' + data.total + ' hadir', data.session].filter(Boolean).join(' · ');
-            $('sc-panel-list').replaceChildren(...data.items.map(item => {
+            const rows = data.items.map(item => {
                 const row = document.createElement('li');
                 if (item.vip) row.className = 'is-vip';
                 const person = document.createElement('div');
@@ -366,7 +369,14 @@
                 time.textContent = item.time;
                 row.append(person, time);
                 return row;
-            }));
+            });
+            if (!rows.length) {
+                const empty = document.createElement('li');
+                empty.className = 'is-empty';
+                empty.textContent = 'Belum ada yang hadir.';
+                rows.push(empty);
+            }
+            $('sc-panel-list').replaceChildren(...rows);
         } catch (error) {
             $('sc-panel-info').textContent = 'Daftar belum dapat dimuat';
         }

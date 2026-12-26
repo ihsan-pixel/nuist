@@ -415,7 +415,7 @@ class SmartEventController extends Controller
                 'name' => $item->participant->full_name,
                 'organization' => $item->participant->organization,
                 'vip' => (bool) $item->participant->is_vip,
-                'time' => $item->{$column}->copy()->setTimezone($timezone)->format('H:i'),
+                'time' => ($at = $item->{$column}->copy()->setTimezone($timezone))->format($at->isSameDay(now($timezone)) ? 'H:i' : 'd/m H:i'),
             ]),
         ]);
     }
