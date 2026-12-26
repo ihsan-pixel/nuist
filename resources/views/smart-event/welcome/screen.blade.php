@@ -175,8 +175,13 @@
         $('sc-name').textContent = name;
         $('sc-name').hidden = !name;
         $('sc-meta').textContent = meta;
-        $('sc-meta').hidden = !meta;
         $('sc-message').textContent = message;
+        // Sambutan berhasil cukup "Selamat Datang" dan nama; keterangan lain hanya untuk ganda dan gagal.
+        const plain = kind === 'success' || kind === 'vip';
+        $('sc-status').parentElement.hidden = plain;
+        $('sc-active').querySelector('.se-rule').hidden = plain;
+        $('sc-meta').hidden = plain || !meta;
+        $('sc-message').hidden = plain;
         $('sc-idle').hidden = true;
         $('sc-active').hidden = true;
         void $('sc-active').offsetWidth;
@@ -190,8 +195,8 @@
         const person = data.job.participant;
         const vip = Boolean(person.is_vip);
         present(vip ? 'vip' : 'success', {
-            status: vip ? 'Selamat datang, tamu kehormatan' : 'Presensi berhasil',
-            greeting: vip ? '' : 'Selamat Datang',
+            status: 'Presensi berhasil',
+            greeting: 'Selamat Datang',
             name: person.full_name,
             meta: [person.position, person.organization].filter(Boolean).join(' · '),
             message: 'Selamat mengikuti ' + (data.job_session ? data.job_session + ' · ' : '') + eventName + '.',
@@ -258,8 +263,8 @@
             const kind = data.duplicate ? 'duplicate' : (data.vip ? 'vip' : 'success');
             const session = data.session ? data.session + ' · ' : '';
             showLocal(kind, {
-                status: data.duplicate ? 'Presensi sudah dilakukan' : (data.vip ? 'Selamat datang, tamu kehormatan' : 'Presensi berhasil'),
-                greeting: data.vip && !data.duplicate ? '' : 'Selamat Datang',
+                status: data.duplicate ? 'Presensi sudah dilakukan' : 'Presensi berhasil',
+                greeting: 'Selamat Datang',
                 // Peserta yang menolak tampil: presensi tercatat tanpa menyebut nama.
                 name: data.on_screen ? data.name : '',
                 meta: data.on_screen ? [data.position, data.organization].filter(Boolean).join(' · ') : '',
@@ -376,7 +381,6 @@
                 add(person, 'strong', item.name);
                 add(person, 'span', item.organization);
                 if (item.session) add(person, 'small', item.session);
-                if (item.vip) add(person, 'em', 'Tamu kehormatan');
                 return row;
             });
             seen = new Set(data.items.map(item => [item.name, item.session, item.time].join('|')));

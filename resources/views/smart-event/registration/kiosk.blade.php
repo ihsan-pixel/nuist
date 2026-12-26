@@ -46,6 +46,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
 .sk-badge{display:grid;place-items:center;width:112px;height:112px;border:3px solid var(--tone);border-radius:50%;background:rgba(0,0,0,.22);color:var(--tone);font-size:62px;box-shadow:0 0 0 10px rgba(255,255,255,.05);animation:sk-pop .45s cubic-bezier(.2,1.6,.4,1)}
 .sk-result .sk-status{color:var(--tone);font-size:15px;font-weight:700;letter-spacing:.16em;text-transform:uppercase}
 .sk-result h2{font-size:clamp(28px,8.5vw,46px);line-height:1.18;text-wrap:balance}
+.sk-result[data-kind=success] .sk-status,.sk-result[data-kind=vip] .sk-status{font-size:20px}
 .sk-rule{width:180px;height:2px;background:linear-gradient(90deg,transparent,var(--gold),transparent)}
 @keyframes sk-scan{to{top:86%}}
 @keyframes sk-in{from{opacity:0;transform:scale(1.04)}}
@@ -144,6 +145,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
             $(id).textContent = value || '';
             $(id).hidden = !value;
         });
+        box.querySelector('.sk-rule').hidden = !meta && !note;
         box.hidden = false;
         if (duration) closing = setTimeout(() => { box.hidden = true; }, duration);
     };
@@ -183,11 +185,13 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
             $('sk-session').textContent = data.session || '';
             $('sk-session').hidden = !data.session;
             const texts = {
-                success: ['Presensi berhasil', 'Selamat mengikuti acara.'],
-                vip: ['Selamat datang, tamu kehormatan', 'Selamat mengikuti acara.'],
+                success: ['Selamat Datang'],
+                vip: ['Selamat Datang'],
                 duplicate: ['Sudah presensi', 'Anda sudah tercatat hadir.'],
             }[kind];
-            show(kind, texts[0], data.name, meta, data.session ? texts[1] + ' (' + data.session + ')' : texts[1], kind === 'vip' ? 4500 : 3000);
+            // Berhasil cukup "Selamat Datang" dan nama; keterangan hanya untuk scan ganda.
+            const duplicate = kind === 'duplicate';
+            show(kind, texts[0], data.name, duplicate ? meta : '', duplicate ? texts[1] + (data.session ? ' (' + data.session + ')' : '') : '', kind === 'vip' ? 4500 : 3000);
             play(kind);
             navigator.vibrate?.(data.duplicate ? [80, 50, 80] : 120);
         } catch (error) {
