@@ -7,7 +7,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:#002627;overscroll-beh
 .sk{--gold:#d4b25f;position:fixed;inset:0;display:flex;flex-direction:column;gap:clamp(8px,1.8vh,18px);padding:max(14px,env(safe-area-inset-top)) 16px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;color:#fff;text-align:center;background:radial-gradient(120% 80% at 50% 30%,#07706a 0,#004a4b 48%,#002627 100%);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 .sk::before{content:'';position:absolute;inset:7px;border:1px solid rgba(212,178,95,.45);pointer-events:none}
 .sk [hidden]{display:none!important}
-.sk-head{display:grid;justify-items:center;gap:clamp(6px,1.2vh,12px);min-width:0}
+.sk-head{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:clamp(6px,1.2vh,12px);min-width:0}
 .sk-logos{display:flex;justify-content:center;align-items:center;gap:12px;max-width:100%;box-sizing:border-box;padding:7px 16px;border-radius:12px;background:rgba(255,255,255,.96);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .sk-logos img{display:block;flex:0 1 auto;min-width:0;max-width:130px;height:clamp(28px,4.6vh,44px);object-fit:contain}
 .sk-kicker{margin:0;color:var(--gold);font-size:12px;font-weight:600;letter-spacing:.34em;text-indent:.34em;text-transform:uppercase}
