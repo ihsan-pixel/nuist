@@ -25,6 +25,7 @@
         ['participants.manage', 'attendance.dashboard', 'attendance.*', 'bx-user-check', 'Kehadiran'],
         ['display.manage', 'welcome.controller', 'welcome.controller', 'bx-volume-full', 'Sambutan'],
         ['display.manage', 'displays.index', 'displays.*', 'bx-desktop', 'Display'],
+        ['event.manage', 'doorprize.index', 'doorprize.*', 'bx-gift', 'Doorprize'],
         ['protocol.manage', 'vip.index', 'vip.*', 'bx-star', 'Protokol VIP'],
     ], fn ($tab) => $tab[0] === 'attendance.scan' ? $current->allowsScanning(auth()->user()) : $current->allows(auth()->user(), $tab[0])) : [];
 @endphp

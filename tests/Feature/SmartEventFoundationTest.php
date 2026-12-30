@@ -40,6 +40,7 @@ class SmartEventFoundationTest extends TestCase
         (require database_path('migrations/2026_12_26_000001_add_display_to_smart_event_welcome_jobs.php'))->up();
         (require database_path('migrations/2026_12_05_000008_add_smart_event_participant_voice_fields.php'))->up();
         (require database_path('migrations/2026_12_11_000001_create_smart_event_sessions.php'))->up();
+        (require database_path('migrations/2026_12_30_000001_create_smart_event_doorprize_tables.php'))->up();
     }
 
     public function test_super_admin_can_create_event_and_participant_isolated_by_event(): void
@@ -167,6 +168,40 @@ class SmartEventFoundationTest extends TestCase
         $this->postJson(route('smart-event.cards.check.lookup', $event), ['token' => 'salah'])->assertNotFound();
         $this->assertSame(0, $event->registrations()->count());
         $this->assertSame('generated', $card->fresh()->status);
+    }
+
+    public function test_doorprize_draws_eligible_participants_once_and_respects_quota(): void
+    {
+        $admin = User::create(['name' => 'Prize Admin', 'email' => 'prize@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $other = User::create(['name' => 'Prize Other', 'email' => 'prizeother@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Prize Event', 'slug' => 'prize-event', 'status' => 'ongoing', 'created_by' => $admin->id]);
+        $staff = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'Panitia']);
+        $make = fn (string $number, array $extra = []) => SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => $number, 'full_name' => 'Nama '.$number] + $extra);
+        $first = $make('PES-001'); $second = $make('PES-002'); $excluded = $make('PAN-001', ['category_id' => $staff->id]); $make('PES-003', ['is_active' => false]);
+
+        $this->actingAs($other)->get(route('smart-event.doorprize.index', $event))->assertForbidden();
+        $this->actingAs($admin)->get(route('smart-event.doorprize.index', $event))->assertOk()->assertSee('window.DOORPRIZE', false)->assertSee('Nama PES-001', false);
+
+        $prizeId = $this->postJson(route('smart-event.doorprize.prizes.store', $event), ['name' => 'Sepeda', 'quantity' => 2])->assertOk()->json('prizes.0.id');
+        $payload = ['prize_id' => $prizeId, 'exclude_categories' => [$staff->id], 'registered_only' => false];
+        // Belum ada yang registrasi.
+        $this->postJson(route('smart-event.doorprize.draw', $event), ['registered_only' => true] + $payload)->assertStatus(422);
+
+        $winners = [
+            $this->postJson(route('smart-event.doorprize.draw', $event), $payload)->assertOk()->json('winner.id'),
+            $this->postJson(route('smart-event.doorprize.draw', $event), $payload)->assertOk()->json('winner.id'),
+        ];
+        $this->assertEqualsCanonicalizing([$first->id, $second->id], $winners);
+        $this->postJson(route('smart-event.doorprize.draw', $event), $payload)->assertStatus(422);
+
+        // Tidak hadir membuka satu kuota; yang tidak hadir tidak diundi lagi.
+        $draw = \App\Models\SmartEventDraw::firstOrFail();
+        $this->postJson(route('smart-event.doorprize.winners.absent', [$event, $draw->id]))->assertOk();
+        $this->postJson(route('smart-event.doorprize.draw', $event), $payload)->assertStatus(422);
+        $this->assertSame($excluded->id, $this->postJson(route('smart-event.doorprize.draw', $event), ['exclude_categories' => []] + $payload)->assertOk()->json('winner.id'));
+
+        $this->postJson(route('smart-event.doorprize.reset', $event))->assertOk()->assertJsonCount(0, 'winners')->assertJsonCount(1, 'prizes');
+        $this->deleteJson(route('smart-event.doorprize.prizes.destroy', [$event, $prizeId]))->assertOk()->assertJsonCount(0, 'prizes');
     }
 
     public function test_non_member_cannot_open_event_detail(): void

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\SmartEventController;
+use App\Http\Controllers\SmartEventDoorprizeController;
 use App\Http\Controllers\SmartEventSessionController;
 use App\Http\Middleware\SmartEventAccess;
 use Illuminate\Support\Facades\Route;
@@ -58,6 +59,15 @@ $registerSmartEventRoutes = function () {
         Route::post('/events/{event}/logos', [\App\Http\Controllers\SmartEventLogoController::class, 'store'])->name('logos.store');
         Route::delete('/events/{event}/logos/{index}', [\App\Http\Controllers\SmartEventLogoController::class, 'destroy'])->whereNumber('index')->name('logos.destroy');
         Route::post('/events/{event}/logos/{index}/up', [\App\Http\Controllers\SmartEventLogoController::class, 'moveUp'])->whereNumber('index')->name('logos.up');
+        Route::controller(SmartEventDoorprizeController::class)->prefix('/events/{event}/doorprize')->name('doorprize.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/state', 'state')->name('state');
+            Route::post('/draw', 'draw')->name('draw');
+            Route::post('/prizes', 'savePrize')->name('prizes.store');
+            Route::delete('/prizes/{prize}', 'destroyPrize')->whereNumber('prize')->name('prizes.destroy');
+            Route::post('/winners/{draw}/absent', 'absent')->whereNumber('draw')->name('winners.absent');
+            Route::post('/reset', 'reset')->name('reset');
+        });
         Route::get('/events/{event}/vip-protocol', [SmartEventController::class, 'vipProtocol'])->name('vip.index');
         Route::patch('/events/{event}/vip-protocol/{protocol}', [SmartEventController::class, 'vipUpdate'])->name('vip.update');
         Route::post('/events/{event}/vip-notifications/{notification}/ack', [SmartEventController::class, 'vipAcknowledge'])->name('vip.notification.ack');
