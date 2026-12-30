@@ -14,6 +14,7 @@ use App\Models\SmartEventSessionAttendance;
 use App\Models\SmartEventImportReport;
 use App\Models\SmartEventWelcomeJob;
 use App\Models\SmartEventVipNotification;
+use App\Services\SmartEventParticipantNumberService;
 use App\Services\SmartEventRegistrationService;
 use App\Services\SmartEventWelcomeQueueService;
 use App\Models\SmartEventDisplay;
@@ -153,6 +154,14 @@ class SmartEventController extends Controller
         return redirect()->route('smart-event.participants.index', $event)->with('success', 'Data peserta diperbarui.');
     }
 
+    public function participantRenumber(Request $request, SmartEvent $event, SmartEventParticipantNumberService $numbers)
+    {
+        $this->ensure($request, $event, self::PERMISSION_ADMIN);
+        $count = $numbers->renumber($event);
+        $this->log($event, 'participants.renumbered', ['count' => $count]);
+        return back()->with('success', "{$count} nomor peserta disusun ulang sesuai kategori.");
+    }
+
     public function participantDestroy(Request $request, SmartEvent $event, SmartEventParticipant $participant)
     {
         $this->ensureParticipant($request, $event, $participant);
@@ -230,13 +239,13 @@ class SmartEventController extends Controller
         $rows = collect($request->session()->pull('smart_event_import.'.$event->id, [])); abort_if($rows->isEmpty(), 422, 'Preview import sudah kedaluwarsa.');
         $created = $duplicates = $invalid = 0; $errors = [];
         DB::transaction(function () use ($rows, $event, &$created, &$duplicates, &$invalid, &$errors) {
-            $next = ((int) $event->participants()->max('id')) + 1;
+            $numbers = app(SmartEventParticipantNumberService::class);
             foreach ($rows as $row) {
                 $name = trim((string) ($row['full_name'] ?? '')); if ($name === '') { $invalid++; $errors[] = ['row' => $row['_row'] ?? null, 'message' => 'Nama wajib diisi.']; continue; }
                 $duplicate = $event->participants()->whereRaw('LOWER(full_name) = ?', [mb_strtolower($name)])->where(fn ($q) => ($row['organization'] ?? '') !== '' ? $q->where('organization', $row['organization']) : $q->whereNull('organization')->orWhere('organization', ''))->exists();
                 if ($duplicate) { $duplicates++; continue; }
                 $category = ! empty($row['category']) ? $event->categories()->firstOrCreate(['name' => trim($row['category'])]) : null;
-                $event->participants()->create(['participant_number' => 'SE-'.str_pad((string) $next++, 5, '0', STR_PAD_LEFT), 'full_name' => $name, 'greeting_name' => $row['greeting_name'] ?: null, 'organization' => $row['organization'] ?: null, 'position' => $row['position'] ?: null, 'category_id' => $category?->id, 'group_name' => $row['group_name'] ?: null, 'is_vip' => in_array(mb_strtolower((string) ($row['is_vip'] ?? '')), ['1', 'true', 'yes', 'ya', 'vip'], true)]);
+                $event->participants()->create(['participant_number' => $numbers->next($event, $category), 'full_name' => $name, 'greeting_name' => $row['greeting_name'] ?: null, 'organization' => $row['organization'] ?: null, 'position' => $row['position'] ?: null, 'category_id' => $category?->id, 'group_name' => $row['group_name'] ?: null, 'is_vip' => in_array(mb_strtolower((string) ($row['is_vip'] ?? '')), ['1', 'true', 'yes', 'ya', 'vip'], true)]);
                 $created++;
             }
         });
@@ -533,7 +542,16 @@ class SmartEventController extends Controller
     private function saveParticipant(Request $request, SmartEvent $event, SmartEventParticipant $participant): SmartEventParticipant
     {
         $data = $request->validate(['full_name' => 'required|string|max:255', 'greeting_name' => 'nullable|string|max:255', 'organization' => 'nullable|string|max:255', 'position' => 'nullable|string|max:255', 'category_id' => ['nullable', 'integer', Rule::exists('smart_event_categories', 'id')->where('event_id', $event->id)], 'group_name' => 'nullable|string|max:255', 'is_vip' => 'nullable|boolean', 'is_active' => 'nullable|boolean', 'public_welcome_opt_out' => 'nullable|boolean']);
-        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); $data['participant_number'] ??= $participant->participant_number ?: 'SE-'.str_pad((string) (((int) $event->participants()->max('id')) + 1), 5, '0', STR_PAD_LEFT); $data['is_vip'] = $request->boolean('is_vip'); $data['public_welcome_opt_out'] = $request->boolean('public_welcome_opt_out'); $data['is_active'] = $request->boolean('is_active', true); $participant->fill($data); $participant->event_id = $event->id; $participant->save(); $this->log($event, $participant->wasRecentlyCreated ? 'participant.created' : 'participant.updated', ['participant_id' => $participant->id]); return $participant;
+        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); $data['is_vip'] = $request->boolean('is_vip'); $data['public_welcome_opt_out'] = $request->boolean('public_welcome_opt_out'); $data['is_active'] = $request->boolean('is_active', true); $participant->fill($data); $participant->event_id = $event->id;
+        // Nomor baru saat peserta dibuat atau pindah kategori.
+        DB::transaction(function () use ($event, $participant) {
+            $renumber = ! $participant->exists || $participant->isDirty('category_id');
+            $numbers = app(SmartEventParticipantNumberService::class);
+            if ($renumber) $participant->participant_number = $numbers->next($event, $participant->category_id ? $event->categories()->find($participant->category_id) : null);
+            $participant->save();
+            if ($renumber) $numbers->syncCards($event, $participant->id, $participant->participant_number);
+        });
+        $this->log($event, $participant->wasRecentlyCreated ? 'participant.created' : 'participant.updated', ['participant_id' => $participant->id]); return $participant;
     }
 
     private function archive(SmartEvent $event): void

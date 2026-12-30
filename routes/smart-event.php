@@ -30,6 +30,7 @@ $registerSmartEventRoutes = function () {
         Route::get('/events/{event}/participants', [SmartEventController::class, 'participants'])->name('participants.index');
         Route::get('/events/{event}/participants/create', [SmartEventController::class, 'participantCreate'])->name('participants.create');
         Route::post('/events/{event}/participants', [SmartEventController::class, 'participantStore'])->name('participants.store');
+        Route::post('/events/{event}/participants/renumber', [SmartEventController::class, 'participantRenumber'])->name('participants.renumber');
         Route::get('/events/{event}/participants/{participant}/edit', [SmartEventController::class, 'participantEdit'])->name('participants.edit');
         Route::put('/events/{event}/participants/{participant}', [SmartEventController::class, 'participantUpdate'])->name('participants.update');
         Route::delete('/events/{event}/participants/{participant}', [SmartEventController::class, 'participantDestroy'])->name('participants.destroy');

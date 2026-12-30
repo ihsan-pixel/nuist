@@ -71,6 +71,30 @@ class SmartEventFoundationTest extends TestCase
         $this->assertDatabaseHas('smart_event_activity_logs', ['event_id' => $event->id, 'action' => 'participant.deleted']);
     }
 
+    public function test_participant_numbers_follow_category(): void
+    {
+        $admin = User::create(['name' => 'Num Admin', 'email' => 'num@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Num Event', 'slug' => 'num-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $vip = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'VIP']);
+        $guest = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'Tamu Undangan']);
+        $old = [];
+        foreach ([['SE-00007', $vip], ['SE-00008', $guest], ['SE-00009', $vip]] as [$number, $category]) {
+            $old[] = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => $number, 'full_name' => $number, 'category_id' => $category->id]);
+        }
+        $card = $event->cards()->create(['participant_id' => $old[2]->id, 'card_number' => 'SE-00009-R1', 'token_hash' => hash('sha256', 'num'), 'raw_token' => 'num']);
+
+        $this->actingAs($admin)->post(route('smart-event.participants.renumber', $event))->assertRedirect();
+        $this->assertSame(['VIP-01', 'TAMU-UNDANGAN-01', 'VIP-02'], $event->participants()->orderBy('id')->pluck('participant_number')->all());
+        $this->assertSame('VIP-02-R1', $card->fresh()->card_number);
+
+        $this->post(route('smart-event.participants.store', $event), ['full_name' => 'Baru', 'category_id' => $vip->id])->assertRedirect();
+        $this->assertDatabaseHas('smart_event_participants', ['full_name' => 'Baru', 'participant_number' => 'VIP-03']);
+
+        $this->put(route('smart-event.participants.update', [$event, $old[2]]), ['full_name' => 'Pindah', 'category_id' => $guest->id])->assertRedirect();
+        $this->assertSame('TAMU-UNDANGAN-02', $old[2]->fresh()->participant_number);
+        $this->assertSame('TAMU-UNDANGAN-02-R1', $card->fresh()->card_number);
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
