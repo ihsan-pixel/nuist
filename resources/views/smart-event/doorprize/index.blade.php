@@ -40,6 +40,7 @@
     <button data-open="mCat">Peserta <span id="count"></span></button>
     <button data-open="mWin">Pemenang <span id="wcount"></span></button>
     <button id="full">Layar penuh</button>
+    <button id="sound">Suara: nyala</button>
     <button id="reset">Ulangi Undian</button>
     <button id="back">Kembali</button>
   </nav>
@@ -96,6 +97,7 @@
             'prizes' => route('smart-event.doorprize.prizes.store', $event, false),
             'winners' => route('smart-event.doorprize.index', $event, false).'/winners',
             'reset' => route('smart-event.doorprize.reset', $event, false),
+            'applause' => route('smart-event.sound.applause', [], false),
             'export' => route('smart-event.doorprize.export', $event, false),
             'back' => route('smart-event.events.show', $event, false),
         ],

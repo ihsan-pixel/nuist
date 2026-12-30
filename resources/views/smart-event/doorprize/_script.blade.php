@@ -15,7 +15,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const rand = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify({off, registeredOnly, logos, model})); } catch {} };
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify({off, registeredOnly, logos, model, sound: soundOn})); } catch {} };
 // "PES-001" → awalan PES dan angka 001
 const split = code => { const m = /^(.*?)-?(\d+)$/.exec(code); return m ? {prefix: m[1], num: m[2]} : {prefix: code, num: ''}; };
 function apply(state) {
@@ -85,14 +85,61 @@ function render(keepLabel) {
   $('logos').innerHTML = logos.map((src,i) => `<button class="logo ${src ? '' : 'empty'}" data-logo="${i}" title="Klik untuk ganti logo">${src ? `<img src="${esc(src)}" alt="Logo ${i+1}">` : '+ Logo'}</button>`).join('');
 }
 
+// ── Suara ─────────────────────────────────────────
+// Ketukan dan lonceng dibuat di browser; tepuk tangan memakai rekaman asli (CC0, freesound.org/s/277021 oleh Sandermotions).
+let soundOn = saved.sound ?? true, audio = null, applauseBuffer = null, applause = null, lastTick = 0, locks = 0;
+function unlockAudio() {
+  if (!audio) {
+    const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
+    audio = new Context();
+    fetch(APP.urls.applause, {credentials: 'same-origin'}).then(r => r.ok ? r.arrayBuffer() : Promise.reject()).then(b => audio.decodeAudioData(b)).then(b => { applauseBuffer = b; }).catch(() => {});
+  }
+  if (audio.state === 'suspended') audio.resume();
+}
+document.addEventListener('pointerdown', unlockAudio, true);
+document.addEventListener('keydown', unlockAudio, true);
+function tone(freq, {at = 0, length = .2, volume = .2, to = freq, type = 'sine'} = {}) {
+  if (!soundOn || !audio) return;
+  const t = audio.currentTime + at, osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type; osc.frequency.setValueAtTime(freq, t); osc.frequency.exponentialRampToValueAtTime(to, t + length);
+  gain.gain.setValueAtTime(.0001, t); gain.gain.exponentialRampToValueAtTime(volume, t + .004); gain.gain.exponentialRampToValueAtTime(.0001, t + length);
+  osc.connect(gain).connect(audio.destination); osc.start(t); osc.stop(t + length + .02);
+}
+// ketukan kayu; dibatasi agar saat putaran kencang tetap terdengar sebagai ketukan, bukan dengung
+function soundTick() {
+  const now = performance.now(); if (now - lastTick < 45) return; lastTick = now;
+  tone(1500 + Math.random() * 120, {to: 620, length: .035, volume: .22, type: 'triangle'});
+}
+// satu kotak terkunci: ketukan mantap dan nada lonceng yang naik tiap kotak
+function soundLock() {
+  const note = [523.25, 587.33, 659.25, 783.99, 880][Math.min(locks++, 4)];
+  tone(260, {to: 120, length: .12, volume: .35});
+  tone(note, {length: .7, volume: .16}); tone(note * 2.76, {length: .25, volume: .04});
+}
+function soundStop() {
+  locks = 0;
+  if (!applause) return;
+  const {source, gain} = applause; applause = null;
+  gain.gain.setTargetAtTime(.0001, audio.currentTime, .08); source.stop(audio.currentTime + .4);
+}
+function soundWin() {
+  if (!soundOn || !audio) return;
+  [[523.25, 0], [659.25, .11], [783.99, .22], [1046.5, .36]].forEach(([f, at]) => { tone(f, {at, length: 1.6, volume: .17}); tone(f * 2.76, {at, length: .35, volume: .035}); });
+  if (!applauseBuffer) return;
+  const source = audio.createBufferSource(), gain = audio.createGain();
+  source.buffer = applauseBuffer; gain.gain.value = .8; source.connect(gain).connect(audio.destination); source.start(audio.currentTime + .25);
+  applause = {source, gain};
+}
+const soundLabel = () => { $('sound').textContent = soundOn ? 'Suara: nyala' : 'Suara: mati'; };
+
 // Putar satu kotak lalu berhenti pada nilai akhirnya.
 function spin(box, random, final, ms) {
   return new Promise(done => {
     const start = performance.now(); box.classList.add('roll');
     (function tick() {
       const t = (performance.now() - start) / ms;
-      if (t < 1 && !reduce) { box.textContent = random(); setTimeout(tick, 55 + t * t * t * 200); return; }
-      box.textContent = final; box.classList.remove('roll'); box.classList.add('done'); done();
+      if (t < 1 && !reduce) { box.textContent = random(); soundTick(); setTimeout(tick, 55 + t * t * t * 200); return; }
+      box.textContent = final; box.classList.remove('roll'); box.classList.add('done'); soundLock(); done();
     })();
   });
 }
@@ -105,7 +152,7 @@ async function refresh() { apply(await api(APP.urls.state)); }
 async function begin() {
   const prize = active();
   if (!pool().length || !prize) return false;
-  idle(); current = prize.id; busy = true; render(true);
+  soundStop(); idle(); current = prize.id; busy = true; render(true);
   try {
     const result = await requestDraw(prize);
     pending = {winner: {...result.winner, ...split(result.winner.code)}, prize, step: -1, state: result.state};
@@ -121,7 +168,7 @@ const openCat = ms => spin($('pre'), anyCat, pending.winner.prefix, ms);
 const openDigit = (k, ms) => spin(digits[k], anyDigit, pending.winner.num.padStart(digits.length, '0')[k], ms);
 function show(winner, prize) {
   $('congrats').textContent = 'Selamat kepada'; $('name').textContent = winner.name; $('org').textContent = winner.org;
-  confetti(); label(prize);
+  confetti(); soundWin(); label(prize);
 }
 function finish() {
   const {winner, prize, state} = pending; pending = null;
@@ -233,7 +280,7 @@ function refillWheel() { wheelList = shuffle(pool()); pos = 0; drawWheel(); }
 // Server memilih pemenang lebih dulu, lalu roda berputar dan berhenti tepat di namanya.
 async function spinWheel(force = .5) {
   const prize = active(); if (busy || !prize || !pool().length) { showPower(0); return; }
-  idle(); current = prize.id; busy = true; label(prize); render(true); showPower(force);
+  soundStop(); idle(); current = prize.id; busy = true; label(prize); render(true); showPower(force);
   const list = pool();
   let result;
   try { result = await requestDraw(prize); }
@@ -246,7 +293,9 @@ async function spinWheel(force = .5) {
   await new Promise(done => {
     (function frame() {
       const t = Math.min(1, (performance.now() - start) / ms);
+      const passed = Math.round(pos);
       pos = end * (1 - Math.pow(1 - t, 4)); drawWheel();
+      if (Math.round(pos) !== passed) soundTick();
       $('name').textContent = wheelList[mod(Math.round(pos), n)].name;
       if (t < 1) { setTimeout(frame, 16); return; }
       done();
@@ -303,6 +352,8 @@ $('reset').onclick = async () => { if (!(await ask('Ulangi undian dari awal? Sem
   if (await mutate(APP.urls.reset, 'POST')) { current = null; idle(); render(); } };
 $('showRecap').onclick = () => { $('mWin').close(); $('mRecap').showModal(); };
 $('excel').onclick = () => { location.href = APP.urls.export; };
+$('sound').onclick = () => { soundOn = !soundOn; if (!soundOn) soundStop(); save(); soundLabel(); };
+soundLabel();
 $('back').onclick = () => { location.href = APP.urls.back; };
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen();
 document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Kecilkan layar' : 'Layar penuh'; });

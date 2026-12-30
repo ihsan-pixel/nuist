@@ -170,6 +170,12 @@ class SmartEventFoundationTest extends TestCase
         $this->assertSame('generated', $card->fresh()->status);
     }
 
+    public function test_applause_sound_is_served_to_signed_in_users(): void
+    {
+        $admin = User::create(['name' => 'Clap', 'email' => 'clap@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $this->actingAs($admin)->get(route('smart-event.sound.applause'))->assertOk()->assertHeader('Content-Type', 'audio/mpeg');
+    }
+
     public function test_doorprize_draws_eligible_participants_once_and_respects_quota(): void
     {
         $admin = User::create(['name' => 'Prize Admin', 'email' => 'prize@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
