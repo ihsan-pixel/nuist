@@ -14,6 +14,7 @@ use App\Models\SmartEventSessionAttendance;
 use App\Models\SmartEventImportReport;
 use App\Models\SmartEventWelcomeJob;
 use App\Models\SmartEventVipNotification;
+use App\Services\LogoQrService;
 use App\Services\SmartEventParticipantNumberService;
 use App\Services\SmartEventRegistrationService;
 use App\Services\SmartEventWelcomeQueueService;
@@ -27,8 +28,6 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
-use BaconQrCode\Common\ErrorCorrectionLevel;
-use BaconQrCode\Encoder\Encoder;
 
 class SmartEventController extends Controller
 {
@@ -569,9 +568,7 @@ class SmartEventController extends Controller
     private function csv(?string $value): string { $value = (string) $value; return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value; }
     private function qrSvg(SmartEvent $event, SmartEventCard $card): string
     {
-        $matrix = Encoder::encode(json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]), ErrorCorrectionLevel::L())->getMatrix(); $size = $matrix->getWidth(); $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '.($size + 8).' '.($size + 8).'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="';
-        for ($y = 0; $y < $size; $y++) for ($x = 0; $x < $size; $x++) if ($matrix->get($x, $y)) $svg .= 'M'.($x + 4).' '.($y + 4).'h1v1h-1z';
-        return $svg.'" fill="black"/></svg>';
+        return app(LogoQrService::class)->svg(json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]), 1024);
     }
     private function displayFromToken(Request $request, SmartEvent $event): SmartEventDisplay { $token=(string)$request->bearerToken(); abort_unless($token!=='',401); $display=$event->displays()->where('is_active',true)->where('access_token_hash',hash('sha256',$token))->first(); abort_unless($display,403); app(SmartEventWelcomeQueueService::class)->dropStale($display); $display->update(['last_seen_at'=>now()]); return $display; }
 }

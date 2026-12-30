@@ -395,7 +395,9 @@ class SmartEventFoundationTest extends TestCase
         $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-00001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
 
         $svg = $this->actingAs($admin)->get(route('smart-event.cards.qr', [$event, $event->cards()->first()]))->getContent();
-        $this->assertMatchesRegularExpression('/viewBox="0 0 (\d+) \1"/', $svg);
+        $this->assertMatchesRegularExpression('/viewBox="(-?\d+) \1 (\d+) \2"/', $svg);
+        $this->assertStringContainsString('data:image/png;base64,', $svg);
+        $this->get(route('smart-event.cards.index', $event))->assertOk()->assertSee('id="seQrModal"', false)->assertSee('data-qr-number="SE-00001"', false);
         $this->actingAs($other)->get(route('smart-event.registration.kiosk', $event))->assertForbidden();
         $this->actingAs($admin)->get(route('smart-event.registration.kiosk', $event))->assertOk()->assertSee('Mulai Pemindaian')->assertSee('seQrReader', false);
         $this->get(route('smart-event.registration.desk', $event))->assertOk()->assertSee('Mode HP (kiosk)')->assertSee('seQrReader', false);
