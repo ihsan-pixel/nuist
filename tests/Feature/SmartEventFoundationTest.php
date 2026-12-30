@@ -135,8 +135,18 @@ class SmartEventFoundationTest extends TestCase
             $event->cards()->create(['participant_id' => $participant->id, 'card_number' => $number, 'token_hash' => hash('sha256', $number), 'raw_token' => hash('sha256', $number), 'status' => $status]);
         }
 
+        $guest = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'Tamu/Undangan', 'sort_order' => 1]);
+        foreach ([['TU-001', $guest->id], ['SE-001', null]] as [$number, $categoryId]) {
+            $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => $number, 'full_name' => $number, 'category_id' => $categoryId]);
+            $event->cards()->create(['participant_id' => $participant->id, 'card_number' => $number, 'token_hash' => hash('sha256', $number), 'raw_token' => hash('sha256', $number)]);
+        }
+
         $response = $this->actingAs($admin)->get(route('smart-event.cards.qr-excel', $event))->assertOk();
-        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+        $book = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname());
+        $this->assertSame(['VIP', 'Tamu Undangan', 'Tanpa Kategori'], $book->getSheetNames());
+        $this->assertSame('TU-001', $book->getSheet(1)->getCell('A2')->getValue());
+        $this->assertCount(1, $book->getSheet(2)->getDrawingCollection());
+        $sheet = $book->getSheet(0);
 
         $this->assertSame(['VIP-001', 'Andi', 'VIP'], [$sheet->getCell('A2')->getValue(), $sheet->getCell('B2')->getValue(), $sheet->getCell('C2')->getValue()]);
         $this->assertSame('=1+1', $sheet->getCell('B3')->getValue());
