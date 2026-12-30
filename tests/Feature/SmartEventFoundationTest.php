@@ -154,6 +154,21 @@ class SmartEventFoundationTest extends TestCase
         $this->assertCount(2, $sheet->getDrawingCollection());
     }
 
+    public function test_qr_check_shows_owner_without_recording_attendance(): void
+    {
+        $admin = User::create(['name' => 'Cek Admin', 'email' => 'cek@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Cek Event', 'slug' => 'cek-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'VIP-001', 'full_name' => 'Peserta Cek']);
+        $token = str_repeat('c', 64);
+        $card = $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'VIP-001', 'token_hash' => hash('sha256', $token), 'raw_token' => $token]);
+
+        $this->actingAs($admin)->get(route('smart-event.cards.check', $event))->assertOk()->assertSee('Tes QR');
+        $this->postJson(route('smart-event.cards.check.lookup', $event), ['token' => $token])->assertOk()->assertJson(['name' => 'Peserta Cek', 'number' => 'VIP-001', 'revoked' => false]);
+        $this->postJson(route('smart-event.cards.check.lookup', $event), ['token' => 'salah'])->assertNotFound();
+        $this->assertSame(0, $event->registrations()->count());
+        $this->assertSame('generated', $card->fresh()->status);
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);

@@ -63,6 +63,8 @@ $registerSmartEventRoutes = function () {
         Route::post('/events/{event}/vip-notifications/{notification}/ack', [SmartEventController::class, 'vipAcknowledge'])->name('vip.notification.ack');
         Route::post('/events/{event}/registration/onsite', [SmartEventController::class, 'onsiteStore'])->name('registration.onsite.store');
         Route::get('/events/{event}/cards', [SmartEventController::class, 'cards'])->name('cards.index');
+        Route::get('/events/{event}/cards/check', [SmartEventController::class, 'cardCheck'])->name('cards.check');
+        Route::post('/events/{event}/cards/check', [SmartEventController::class, 'cardCheckLookup'])->name('cards.check.lookup');
         Route::get('/events/{event}/cards/qr.xlsx', [SmartEventController::class, 'cardQrExcel'])->name('cards.qr-excel');
         Route::get('/events/{event}/cards/{card}/history', [SmartEventController::class, 'cardHistory'])->name('cards.history');
         Route::get('/events/{event}/cards/qr.zip', [SmartEventController::class, 'cardQrZip'])->name('cards.qr-zip');

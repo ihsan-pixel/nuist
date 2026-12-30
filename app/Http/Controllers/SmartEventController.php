@@ -334,6 +334,23 @@ class SmartEventController extends Controller
         return response($this->qrSvg($event, $card), 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store']);
     }
 
+    public function cardCheck(Request $request, SmartEvent $event)
+    {
+        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
+        return view('smart-event.cards.check', compact('event'));
+    }
+
+    /** Tes QR: hanya membaca data, tidak mencatat kehadiran. */
+    public function cardCheckLookup(Request $request, SmartEvent $event)
+    {
+        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
+        $token = (string) $request->input('token');
+        $card = $token === '' ? null : $event->cards()->with('participant.category')->where('token_hash', hash('sha256', $token))->first();
+        if (! $card) return response()->json(['message' => 'QR tidak dikenali di event ini.'], 404);
+        $participant = $card->participant;
+        return response()->json(['name' => $participant->full_name, 'number' => $card->card_number, 'category' => $participant->category?->name, 'organization' => $participant->organization, 'position' => $participant->position, 'revoked' => $card->status === 'revoked']);
+    }
+
     public function cardQrExcel(Request $request, SmartEvent $event, SmartEventQrExcelService $excel)
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
