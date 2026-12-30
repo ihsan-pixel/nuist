@@ -303,6 +303,18 @@ class SmartEventController extends Controller
         $card->update([$status === 'printed' ? 'printed_at' : 'distributed_at' => now(), 'status' => $status]); $this->log($event, 'card.'.$status, ['card_id' => $card->id]); return back()->with('success', 'Status kartu diperbarui.');
     }
 
+    public function cardUndistribute(Request $request, SmartEvent $event, SmartEventCard $card)
+    {
+        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); abort_unless($card->event_id === $event->id, 404); abort_unless($card->status === 'distributed', 422, 'Kartu ini belum ditandai dibagikan.');
+        DB::transaction(function () use ($event, $card) {
+            $card->update(['status' => $card->printed_at ? 'printed' : 'generated', 'distributed_at' => null]);
+            // Kehadiran tetap tercatat; hanya tanda "dibagikan" yang dibatalkan.
+            $event->registrations()->where('card_id', $card->id)->whereNotNull('distributed_at')->update(['status' => 'registered', 'distributed_at' => null]);
+            $this->log($event, 'card.undistributed', ['card_id' => $card->id]);
+        });
+        return back()->with('success', 'Status "dibagikan" dibatalkan.');
+    }
+
     public function cardRevoke(Request $request, SmartEvent $event, SmartEventCard $card)
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); abort_unless($card->event_id === $event->id, 404); $card->update(['status' => 'revoked', 'revoked_at' => now()]); $this->log($event, 'card.revoked', ['card_id' => $card->id]); return back()->with('success', 'Token kartu dicabut.');

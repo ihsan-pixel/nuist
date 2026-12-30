@@ -80,6 +80,7 @@ $registerSmartEventRoutes = function () {
         Route::post('/events/{event}/cards/generate', [SmartEventController::class, 'generateCards'])->name('cards.generate');
         Route::get('/events/{event}/cards/{card}/qr', [SmartEventController::class, 'qr'])->name('cards.qr');
         Route::post('/events/{event}/cards/{card}/status/{status}', [SmartEventController::class, 'cardStatus'])->name('cards.status');
+        Route::post('/events/{event}/cards/{card}/undistribute', [SmartEventController::class, 'cardUndistribute'])->name('cards.undistribute');
         Route::post('/events/{event}/cards/{card}/revoke', [SmartEventController::class, 'cardRevoke'])->name('cards.revoke');
         Route::post('/events/{event}/cards/{card}/replace', [SmartEventController::class, 'cardReplace'])->name('cards.replace');
     });

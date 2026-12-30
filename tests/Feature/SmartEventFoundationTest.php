@@ -110,6 +110,21 @@ class SmartEventFoundationTest extends TestCase
         $this->get(route('smart-event.participants.index', [$event, 'category_id' => 'none']))->assertOk()->assertSee('SE-001')->assertDontSee('Zaki');
     }
 
+    public function test_card_distribution_can_be_cancelled(): void
+    {
+        $admin = User::create(['name' => 'Bagi Admin', 'email' => 'bagi@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Bagi Event', 'slug' => 'bagi-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-001', 'full_name' => 'Peserta Bagi']);
+        $card = $event->cards()->create(['participant_id' => $participant->id, 'card_number' => 'SE-001', 'token_hash' => hash('sha256', 'bagi'), 'raw_token' => 'bagi']);
+
+        $this->actingAs($admin)->post(route('smart-event.cards.status', [$event, $card, 'distributed']))->assertRedirect();
+        $this->get(route('smart-event.cards.index', $event))->assertSee('Batalkan bagikan');
+        $this->post(route('smart-event.cards.undistribute', [$event, $card]))->assertRedirect();
+        $this->assertSame('generated', $card->fresh()->status);
+        $this->assertNull($card->fresh()->distributed_at);
+        $this->post(route('smart-event.cards.undistribute', [$event, $card]))->assertStatus(422);
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
