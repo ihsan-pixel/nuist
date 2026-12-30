@@ -153,6 +153,18 @@ class SmartEventController extends Controller
         return redirect()->route('smart-event.participants.index', $event)->with('success', 'Data peserta diperbarui.');
     }
 
+    public function participantDestroy(Request $request, SmartEvent $event, SmartEventParticipant $participant)
+    {
+        $this->ensureParticipant($request, $event, $participant);
+        // Kartu, registrasi, presensi sesi, antrean sambutan, dan data VIP ikut terhapus lewat cascade database.
+        $metadata = ['participant_id' => $participant->id, 'participant_number' => $participant->participant_number, 'full_name' => $participant->full_name];
+        DB::transaction(function () use ($event, $participant, $metadata) {
+            $participant->delete();
+            $this->log($event, 'participant.deleted', $metadata);
+        });
+        return back()->with('success', 'Peserta "'.$metadata['full_name'].'" berhasil dihapus.');
+    }
+
     public function categories(Request $request, SmartEvent $event)
     {
         $this->ensure($request, $event, self::PERMISSION_ADMIN);

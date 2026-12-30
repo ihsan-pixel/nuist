@@ -32,6 +32,7 @@ $registerSmartEventRoutes = function () {
         Route::post('/events/{event}/participants', [SmartEventController::class, 'participantStore'])->name('participants.store');
         Route::get('/events/{event}/participants/{participant}/edit', [SmartEventController::class, 'participantEdit'])->name('participants.edit');
         Route::put('/events/{event}/participants/{participant}', [SmartEventController::class, 'participantUpdate'])->name('participants.update');
+        Route::delete('/events/{event}/participants/{participant}', [SmartEventController::class, 'participantDestroy'])->name('participants.destroy');
         Route::get('/events/{event}/categories', [SmartEventController::class, 'categories'])->name('categories.index');
         Route::get('/events/{event}/access', [SmartEventController::class, 'access'])->name('access.index');
         Route::get('/events/{event}/registration', [SmartEventController::class, 'registrationDesk'])->name('registration.desk');

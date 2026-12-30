@@ -53,6 +53,24 @@ class SmartEventFoundationTest extends TestCase
         $this->assertSame(0, SmartEvent::where('id', '!=', $event->id)->withCount('participants')->first()?->participants_count ?? 0);
     }
 
+    public function test_participant_can_be_deleted_only_within_its_event_by_authorized_user(): void
+    {
+        $admin = User::create(['name' => 'Del Admin', 'email' => 'del@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $other = User::create(['name' => 'Del Other', 'email' => 'delother@example.test', 'password' => Hash::make('secret'), 'role' => 'admin']);
+        $event = SmartEvent::create(['name' => 'Del Event', 'slug' => 'del-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $otherEvent = SmartEvent::create(['name' => 'Else Event', 'slug' => 'else-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => 'SE-00001', 'full_name' => 'Peserta Hapus']);
+
+        $this->actingAs($other)->delete(route('smart-event.participants.destroy', [$event, $participant]))->assertForbidden();
+        $this->actingAs($admin)->delete(route('smart-event.participants.destroy', [$otherEvent, $participant]))->assertNotFound();
+        $this->assertDatabaseHas('smart_event_participants', ['id' => $participant->id]);
+
+        $this->get(route('smart-event.participants.index', $event))->assertOk()->assertSee(route('smart-event.participants.destroy', [$event, $participant]), false);
+        $this->delete(route('smart-event.participants.destroy', [$event, $participant]))->assertRedirect()->assertSessionHas('success');
+        $this->assertDatabaseMissing('smart_event_participants', ['id' => $participant->id]);
+        $this->assertDatabaseHas('smart_event_activity_logs', ['event_id' => $event->id, 'action' => 'participant.deleted']);
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
