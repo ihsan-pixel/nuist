@@ -8,14 +8,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Nomor peserta mengikuti kategori: VIP-01, VIP-02, PANITIA-01, dst.
- * Peserta tanpa kategori memakai awalan SE.
+ * Nomor peserta mengikuti singkatan kategori: VIP-001, PAN-001 (Panitia), TU-001 (Tamu Undangan).
+ * Satu kata diambil tiga huruf pertama, beberapa kata diambil huruf depannya. Tanpa kategori: SE.
  */
 class SmartEventParticipantNumberService
 {
     public function prefix(?SmartEventCategory $category): string
     {
-        return rtrim(substr(Str::upper(Str::slug((string) $category?->name)), 0, 20), '-') ?: 'SE';
+        $words = array_values(array_filter(explode('-', Str::slug((string) $category?->name))));
+        $short = count($words) > 1
+            ? implode('', array_map(fn (string $word) => $word[0], $words))
+            : substr($words[0] ?? '', 0, 3);
+
+        return Str::upper(substr($short, 0, 20)) ?: 'SE';
     }
 
     /** Panggil di dalam transaksi bersama penyimpanan peserta agar nomor tidak bentrok. */
@@ -72,6 +77,6 @@ class SmartEventParticipantNumberService
 
     private function format(string $prefix, int $sequence): string
     {
-        return $prefix.'-'.str_pad((string) $sequence, 2, '0', STR_PAD_LEFT);
+        return $prefix.'-'.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
     }
 }
