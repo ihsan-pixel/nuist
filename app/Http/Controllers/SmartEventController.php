@@ -16,6 +16,7 @@ use App\Models\SmartEventWelcomeJob;
 use App\Models\SmartEventVipNotification;
 use App\Services\LogoQrService;
 use App\Services\SmartEventParticipantNumberService;
+use App\Services\SmartEventQrExcelService;
 use App\Services\SmartEventRegistrationService;
 use App\Services\SmartEventWelcomeQueueService;
 use App\Models\SmartEventDisplay;
@@ -333,6 +334,15 @@ class SmartEventController extends Controller
         return response($this->qrSvg($event, $card), 200, ['Content-Type' => 'image/svg+xml', 'Cache-Control' => 'private, no-store']);
     }
 
+    public function cardQrExcel(Request $request, SmartEvent $event, SmartEventQrExcelService $excel)
+    {
+        $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
+        $cards = $event->cards()->with('participant.category')->where('status', '!=', 'revoked')->orderBy('card_number')->get();
+        abort_if($cards->isEmpty(), 422, 'Belum ada kartu. Klik "Generate kartu yang belum ada" terlebih dahulu.');
+        $file = $excel->build($event, $cards, fn (SmartEventCard $card) => $this->qrPayload($event, $card));
+        return response()->download($file, Str::slug($event->name).'-qr.xlsx')->deleteFileAfterSend(true);
+    }
+
     public function cards(Request $request, SmartEvent $event)
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
@@ -580,7 +590,11 @@ class SmartEventController extends Controller
     private function csv(?string $value): string { $value = (string) $value; return preg_match('/^[=+\-@]/', $value) ? "'".$value : $value; }
     private function qrSvg(SmartEvent $event, SmartEventCard $card): string
     {
-        return app(LogoQrService::class)->svg(json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]), 1024);
+        return app(LogoQrService::class)->svg($this->qrPayload($event, $card), 1024);
+    }
+    private function qrPayload(SmartEvent $event, SmartEventCard $card): string
+    {
+        return json_encode(['type' => 'smart_event', 'event_id' => $event->id, 'token' => $card->raw_token]);
     }
     private function displayFromToken(Request $request, SmartEvent $event): SmartEventDisplay { $token=(string)$request->bearerToken(); abort_unless($token!=='',401); $display=$event->displays()->where('is_active',true)->where('access_token_hash',hash('sha256',$token))->first(); abort_unless($display,403); app(SmartEventWelcomeQueueService::class)->dropStale($display); $display->update(['last_seen_at'=>now()]); return $display; }
 }

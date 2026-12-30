@@ -125,6 +125,25 @@ class SmartEventFoundationTest extends TestCase
         $this->post(route('smart-event.cards.undistribute', [$event, $card]))->assertStatus(422);
     }
 
+    public function test_qr_excel_lists_active_cards_with_images(): void
+    {
+        $admin = User::create(['name' => 'Xls Admin', 'email' => 'xls@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Xls Event', 'slug' => 'xls-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $vip = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'VIP']);
+        foreach ([['VIP-002', '=1+1', 'generated'], ['VIP-001', 'Andi', 'printed'], ['VIP-003', 'Dicabut', 'revoked']] as [$number, $name, $status]) {
+            $participant = SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => $number, 'full_name' => $name, 'category_id' => $vip->id]);
+            $event->cards()->create(['participant_id' => $participant->id, 'card_number' => $number, 'token_hash' => hash('sha256', $number), 'raw_token' => hash('sha256', $number), 'status' => $status]);
+        }
+
+        $response = $this->actingAs($admin)->get(route('smart-event.cards.qr-excel', $event))->assertOk();
+        $sheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet();
+
+        $this->assertSame(['VIP-001', 'Andi', 'VIP'], [$sheet->getCell('A2')->getValue(), $sheet->getCell('B2')->getValue(), $sheet->getCell('C2')->getValue()]);
+        $this->assertSame('=1+1', $sheet->getCell('B3')->getValue());
+        $this->assertSame(3, $sheet->getHighestRow());
+        $this->assertCount(2, $sheet->getDrawingCollection());
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
