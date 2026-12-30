@@ -200,6 +200,15 @@ class SmartEventFoundationTest extends TestCase
         $this->postJson(route('smart-event.doorprize.draw', $event), $payload)->assertStatus(422);
         $this->assertSame($excluded->id, $this->postJson(route('smart-event.doorprize.draw', $event), ['exclude_categories' => []] + $payload)->assertOk()->json('winner.id'));
 
+        $file = tempnam(sys_get_temp_dir(), 'win');
+        file_put_contents($file, $this->get(route('smart-event.doorprize.export', $event))->assertOk()->streamedContent());
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($file)->getActiveSheet()->toArray();
+        unlink($file);
+        $this->assertCount(4, $rows);
+        $this->assertSame(['Sepeda', 'Tidak hadir'], [$rows[1][1], $rows[1][6]]);
+        $this->actingAs($other)->get(route('smart-event.doorprize.export', $event))->assertForbidden();
+        $this->actingAs($admin);
+
         $this->postJson(route('smart-event.doorprize.reset', $event))->assertOk()->assertJsonCount(0, 'winners')->assertJsonCount(1, 'prizes');
         $this->deleteJson(route('smart-event.doorprize.prizes.destroy', [$event, $prizeId]))->assertOk()->assertJsonCount(0, 'prizes');
     }

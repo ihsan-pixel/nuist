@@ -8,6 +8,11 @@ use App\Models\SmartEventDraw;
 use App\Models\SmartEventPrize;
 use App\Services\SmartEventDoorprizeService;
 use Illuminate\Http\Request;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class SmartEventDoorprizeController extends Controller
 {
@@ -71,6 +76,33 @@ class SmartEventDoorprizeController extends Controller
         $this->log($event, 'doorprize.reset', ['removed' => $removed]);
 
         return response()->json($this->doorprize->state($event));
+    }
+
+    /** Rekap untuk berita acara dan tanda terima hadiah. */
+    public function export(Request $request, SmartEvent $event)
+    {
+        $this->ensureOperator($request, $event);
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet()->setTitle('Pemenang');
+        $rows = [['No', 'Hadiah', 'Nomor Peserta', 'Nama', 'Lembaga', 'Waktu Diundi', 'Keterangan', 'Tanda Tangan']];
+        $prizes = SmartEventPrize::where('event_id', $event->id)->pluck('name', 'id');
+        foreach (SmartEventDraw::where('event_id', $event->id)->with('participant')->orderBy('id')->get() as $index => $draw) {
+            $rows[] = [$index + 1, $prizes[$draw->prize_id] ?? 'Hadiah dihapus', $draw->participant->participant_number, $draw->participant->full_name,
+                $draw->participant->organization, $draw->created_at->timezone($event->timezone ?: 'Asia/Jakarta')->format('d-m-Y H:i'), $draw->is_absent ? 'Tidak hadir' : 'Pemenang', ''];
+        }
+        // Semua sel ditulis sebagai teks agar isian seperti "=..." tidak dijalankan sebagai rumus.
+        foreach ($rows as $row => $values) {
+            foreach ($values as $column => $value) {
+                $sheet->setCellValueExplicit(Coordinate::stringFromColumnIndex($column + 1).($row + 1), (string) $value, DataType::TYPE_STRING);
+            }
+        }
+        $sheet->getStyle('A1:H1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:H'.count($rows))->getBorders()->getAllBorders()->setBorderStyle(Border::BORDER_THIN);
+        foreach (['A' => 6, 'B' => 24, 'C' => 16, 'D' => 34, 'E' => 34, 'F' => 18, 'G' => 14, 'H' => 24] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+
+        return response()->streamDownload(fn () => (new Xlsx($spreadsheet))->save('php://output'), 'pemenang-doorprize-'.$event->slug.'.xlsx');
     }
 
     private function ensureOperator(Request $request, SmartEvent $event): void

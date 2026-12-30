@@ -14,6 +14,7 @@
     <div class="titles">
   <div class="event">{{ $event->name }}</div>
   <div class="title">Undian Doorprize</div>
+  <div class="total" id="total"></div>
       </div>
     <div class="logos" id="logos"></div>
   </header>
@@ -65,13 +66,20 @@
     <div class="mh">Peserta yang Ikut Diundi <button data-close>✕</button></div>
     <div class="mb" id="cats"></div>
   </dialog>
+  <dialog id="mRecap">
+    <div class="mh">Daftar Pemenang Doorprize — {{ $event->name }} <button data-close>✕</button></div>
+    <div class="mb" id="recap"></div>
+  </dialog>
   <dialog id="mAsk">
     <div class="mh">Konfirmasi</div>
     <div class="mb"><p id="askText"></p><div class="ask"><button id="askNo">Batal</button><button class="save" id="askYes">Ya</button></div></div>
   </dialog>
   <dialog id="mWin">
     <div class="mh">Daftar Pemenang <button data-close>✕</button></div>
-    <div class="mb" id="history"></div>
+    <div class="mb">
+      <div class="recap-actions"><button class="save" id="showRecap">Tayangkan rekap</button><button id="excel">Unduh Excel</button></div>
+      <div id="history"></div>
+    </div>
   </dialog>
 </main>
 @php
@@ -88,6 +96,7 @@
             'prizes' => route('smart-event.doorprize.prizes.store', $event, false),
             'winners' => route('smart-event.doorprize.index', $event, false).'/winners',
             'reset' => route('smart-event.doorprize.reset', $event, false),
+            'export' => route('smart-event.doorprize.export', $event, false),
             'back' => route('smart-event.events.show', $event, false),
         ],
     ];

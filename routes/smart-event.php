@@ -67,6 +67,7 @@ $registerSmartEventRoutes = function () {
             Route::delete('/prizes/{prize}', 'destroyPrize')->whereNumber('prize')->name('prizes.destroy');
             Route::post('/winners/{draw}/absent', 'absent')->whereNumber('draw')->name('winners.absent');
             Route::post('/reset', 'reset')->name('reset');
+            Route::get('/winners.xlsx', 'export')->name('export');
         });
         Route::get('/events/{event}/vip-protocol', [SmartEventController::class, 'vipProtocol'])->name('vip.index');
         Route::patch('/events/{event}/vip-protocol/{protocol}', [SmartEventController::class, 'vipUpdate'])->name('vip.update');

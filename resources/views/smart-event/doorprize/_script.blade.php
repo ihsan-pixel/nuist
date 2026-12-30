@@ -62,6 +62,7 @@ function idle() {
 function render(keepLabel) {
   const a = active();
   if (!keepLabel) { label(pending ? pending.prize : a); if (a && !pending && !pool().length) $('prizeLabel').textContent = 'Belum ada peserta — cek tombol Peserta'; }
+  if (!keepLabel) $('total').textContent = `Diundi dari ${pool().length} peserta${registeredOnly ? ' yang sudah registrasi' : ''}`;
   const locked = busy || !!pending, ready = !!pending || (!!a && pool().length > 0);
   $('all').disabled = $('step').disabled = busy || !ready;
   $('step').textContent = pending && pending.step >= 0 ? `Putar Angka ke-${pending.step + 1}` : 'Putar Kategori';
@@ -78,6 +79,9 @@ function render(keepLabel) {
   $('history').innerHTML = winners.map(w => { const p = w.person, z = prizes.find(x => x.id === w.prize);
     return `<div class="row"><span class="grow"><b>${esc(p.code)} · ${esc(p.name)}</b><small>${z ? esc(z.n) : 'Hadiah dihapus'} — ${esc(p.org || p.catName)}${w.absent ? ' — tidak hadir' : ''}</small></span>
     ${w.absent || !z ? '' : `<button data-absent="${w.id}">Tidak hadir</button>`}</div>`; }).reverse().join('') || '<div class="empty-note">Belum ada pemenang.</div>';
+  $('recap').innerHTML = prizes.map(z => ({z, list: winners.filter(w => w.prize === z.id && !w.absent)})).filter(g => g.list.length)
+    .concat([{z: {n: 'Hadiah lainnya'}, list: winners.filter(w => !w.absent && !prizes.some(z => z.id === w.prize))}].filter(g => g.list.length))
+    .map(g => `<section><h3>${esc(g.z.n)}</h3>${g.list.map(w => `<div><b>${esc(w.person.code)}</b><span>${esc(w.person.name)}<small>${esc(w.person.org)}</small></span></div>`).join('')}</section>`).join('') || '<p class="empty-note">Belum ada pemenang.</p>';
   $('logos').innerHTML = logos.map((src,i) => `<button class="logo ${src ? '' : 'empty'}" data-logo="${i}" title="Klik untuk ganti logo">${src ? `<img src="${esc(src)}" alt="Logo ${i+1}">` : '+ Logo'}</button>`).join('');
 }
 
@@ -162,7 +166,7 @@ $('bunting').innerHTML = '<path d="M0 4Q600 16 1200 4" fill="none" stroke="#9aa8
 [[6,20,22],[14,44,14],[9,66,18],[19,14,12],[86,18,20],[93,40,13],[82,62,16],[90,74,22],[4,82,12],[77,10,14]].forEach(([x,y,size],i) => {
   const e = document.createElement('i'); e.className = 'star'; e.style.cssText = `left:${x}%;top:${y}%;--s:${size}px;animation-delay:-${i * .7}s`; $('bg').appendChild(e); });
 // ── Model roda nama ───────────────────────────────
-const SLOT = Math.PI / 18;               // 10° per nama, 18 nama terlihat di setengah roda
+let SLOT = Math.PI / 18;                 // lebar irisan: satu lingkaran penuh = seluruh peserta yang diundi
 let wheelList = [], pos = 0;
 const mod = (a, n) => ((a % n) + n) % n;
 function shuffle(list) { const a = [...list]; for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
@@ -174,6 +178,7 @@ function drawWheel() {
   if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = W * dpr; cv.height = H * dpr; }
   $('stage').style.setProperty('--wr', W + 'px');
   const c = cv.getContext('2d'), cx = W, cy = H / 2, n = wheelList.length, L = Math.PI / 2, E = Math.PI * 1.5;
+  SLOT = n ? 2 * Math.PI / n : Math.PI / 18;
   c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, W, H);
   const radial = (r0, r1, stops) => { const g = c.createRadialGradient(cx, cy, r0, cx, cy, r1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
   const disc = (r, fill) => { c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = fill; c.fill(); };
@@ -184,24 +189,25 @@ function drawWheel() {
   c.save(); c.shadowColor = '#04291a66'; c.shadowBlur = 34; c.shadowOffsetX = -6; disc(R, '#084c30'); c.restore();
   // irisan nama
   const styles = [[['#ffffff','#fffaf0','#f1ead2'],'#084c30'], [['#18966a','#0f7a50','#0a5c3b'],'#ffffff'], [['#fff6d6','#ffeeb4','#f6dc8c'],'#4a3200'], [['#0f6a47','#084c30','#05331f'],'#ffe9a8']];
-  const size = Math.max(12, Math.min(40, R * SLOT * .36));
-  for (let i = Math.floor(pos) - 10; i <= Math.floor(pos) + 11; i++) {
+  const size = Math.max(7, Math.min(40, inner * SLOT * .72)), half = Math.ceil(L / SLOT) + 1;
+  const fills = styles.map(([colors]) => radial(hub, inner, [...colors].reverse())), goldFill = radial(hub, inner, ['#f0a70f','#ffca3a','#ffe58a']);
+  for (let i = Math.floor(pos) - half; i <= Math.floor(pos) + half; i++) {
     const turn = (i - pos) * SLOT, mid = Math.PI + turn, hit = winner && i === atPointer;
-    let [colors, fg] = styles[mod(i, 4)];
-    if (hit) { colors = ['#ffe58a','#ffca3a','#f0a70f']; fg = '#3a1f00'; }
+    // irisan terakhir tidak boleh sewarna dengan irisan pertama di sambungan
+    const k = n ? mod(i, n) : mod(i, 4), tone = n > 1 && k === n - 1 && k % 4 === 0 ? 1 : k % 4;
+    const fg = hit ? '#3a1f00' : styles[tone][1];
     c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, inner, mid - SLOT / 2, mid + SLOT / 2); c.closePath();
-    c.fillStyle = radial(hub, inner, [...colors].reverse()); c.fill(); c.strokeStyle = '#e0a526'; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = hit ? goldFill : fills[tone]; c.fill(); c.strokeStyle = '#e0a526'; c.lineWidth = SLOT < .06 ? .6 : 1.5; c.stroke();
     if (!n) continue;
     c.save(); c.translate(cx, cy); c.rotate(turn);
-    c.fillStyle = fg; c.font = `800 ${hit ? size * 1.12 : size}px system-ui,sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
-    if (fg === '#ffffff' || fg === '#ffe9a8') { c.shadowColor = '#0008'; c.shadowBlur = 4; c.shadowOffsetY = 2; }
-    let t = wheelList[mod(i, n)].name; const room = inner - hub - 50;
+    c.fillStyle = fg; c.font = `800 ${hit ? Math.max(size * 1.12, 14) : size}px system-ui,sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle';
+    let t = wheelList[k].name; const room = inner - hub - 50;
     if (c.measureText(t).width > room) { while (t.length > 1 && c.measureText(t + '…').width > room) t = t.slice(0, -1); t += '…'; }
     c.fillText(t, 22 - inner, 0); c.restore();
   }
   // cincin emas dan manik-manik yang ikut berputar
   ring(inner, 5, '#f4bd3a'); ring(R - 2, 4, '#f4bd3a'); ring(R - rim / 2, 1, '#ffd97855');
-  const step = SLOT / 2, shift = mod(-pos * SLOT, step);
+  const step = Math.PI / 36, shift = mod(-pos * SLOT, step);
   for (let a = L + shift; a <= E; a += step) { const x = cx + Math.cos(a) * (R - rim / 2 - 1), y = cy + Math.sin(a) * (R - rim / 2 - 1);
     c.beginPath(); c.arc(x, y, rim * .2, 0, Math.PI * 2); c.fillStyle = '#ffe9a8'; c.fill(); }
   // bayang dalam agar roda terlihat cembung
@@ -234,7 +240,7 @@ async function spinWheel(force = .5) {
   catch (error) { busy = false; await refresh().catch(() => {}); showPower(0); idle(); render(); return warn(error); }
   // jarak dan lama putar mengikuti kekuatan; pemenang ditaruh di titik berhenti
   const winner = result.winner, others = list.filter(p => p.id !== winner.id), n = others.length + 1,
-    travel = Math.round(40 + force * 260) + rand(12), target = mod(travel, n);
+    target = rand(n), travel = Math.round(2 + force * 6) * n + target;    // 2–8 putaran penuh
   wheelList = shuffle(others); wheelList.splice(target, 0, winner); pos = 0;
   const end = travel + (Math.random() - .5) * .6, ms = reduce ? 300 : 6000 + force * 5000, start = performance.now();
   await new Promise(done => {
@@ -295,6 +301,8 @@ $('form').onsubmit = async e => { e.preventDefault(); const name = $('pName').va
   $('pSave').disabled = false; };
 $('reset').onclick = async () => { if (!(await ask('Ulangi undian dari awal? Semua pemenang akan dihapus. Hadiah tetap ada.'))) return;
   if (await mutate(APP.urls.reset, 'POST')) { current = null; idle(); render(); } };
+$('showRecap').onclick = () => { $('mWin').close(); $('mRecap').showModal(); };
+$('excel').onclick = () => { location.href = APP.urls.export; };
 $('back').onclick = () => { location.href = APP.urls.back; };
 $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen();
 document.addEventListener('fullscreenchange', () => { $('full').textContent = document.fullscreenElement ? 'Kecilkan layar' : 'Layar penuh'; });

@@ -184,5 +184,15 @@ input[type=text],input[type=number],input:not([type]){font:inherit;padding:10px 
 .mb .ask{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 #askText{line-height:1.5}
 #mAsk .ask button{min-width:90px}
+.total{margin-top:2px;font-size:clamp(12px,1.9vh,19px);font-weight:600;color:#4c665a}
+.recap-actions{display:flex;gap:8px;margin-bottom:6px}
+#mRecap{width:96vw;max-width:1300px}
+#mRecap .mh{font-size:clamp(18px,2.4vw,30px)}
+#recap{max-height:80vh;columns:2 420px;column-gap:28px}
+#recap section{break-inside:avoid;margin-bottom:18px}
+#recap h3{font-size:clamp(17px,2vw,26px);color:var(--g);border-bottom:3px solid var(--gold);padding-bottom:4px;margin-bottom:4px}
+#recap section div{display:flex;gap:14px;align-items:baseline;padding:7px 0;border-bottom:1px solid #e6ece9;font-size:clamp(15px,1.6vw,22px)}
+#recap b{min-width:4.8em;color:var(--gd)}
+#recap small{display:block;font-size:.7em;color:#6b7a72}
 @endverbatim
 </style>
