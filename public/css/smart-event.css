@@ -62,3 +62,7 @@ body.smart-event-theme .main-content{background:transparent!important}
  .se-page .se-tabs{flex-wrap:nowrap;overflow-x:auto}.se-page .se-tabs a{min-height:44px}
 }
 @media (prefers-reduced-motion:reduce){.se-page *{transition:none!important}}
+
+/* Slider kategori di halaman Data Peserta. */
+.se-category-slider { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .35rem; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: thin; }
+.se-category-slider .btn { flex: 0 0 auto; white-space: nowrap; border-radius: 999px; }

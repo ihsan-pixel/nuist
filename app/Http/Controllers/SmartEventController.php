@@ -122,10 +122,12 @@ class SmartEventController extends Controller
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
         $query = $event->participants()->with(['category', 'card']);
-        foreach (['organization', 'category_id', 'is_vip'] as $filter) if ($request->filled($filter)) $query->where($filter, $request->input($filter));
+        if ($request->input('category_id') === 'none') $query->whereNull('category_id');
+        elseif ($request->filled('category_id')) $query->where('category_id', $request->input('category_id'));
+        foreach (['organization', 'is_vip'] as $filter) if ($request->filled($filter)) $query->where($filter, $request->input($filter));
         if ($request->filled('q')) $query->where(function ($q) use ($request) { $term = '%'.$request->string('q').'%'; $q->where('full_name', 'like', $term)->orWhere('participant_number', 'like', $term)->orWhere('organization', 'like', $term); });
         if ($request->filled('card_status')) $query->whereHas('card', fn ($q) => $q->where('status', $request->input('card_status')));
-        return view('smart-event.participants.index', ['event' => $event, 'participants' => $query->orderBy('full_name')->paginate(25)->withQueryString(), 'categories' => $event->categories()->orderBy('sort_order')->orderBy('name')->get()]);
+        return view('smart-event.participants.index', ['event' => $event, 'participants' => $query->orderBy('participant_number')->paginate(25)->withQueryString(), 'categories' => $event->categories()->withCount('participants')->orderBy('sort_order')->orderBy('name')->get(), 'totalParticipants' => $event->participants()->count(), 'uncategorized' => $event->participants()->whereNull('category_id')->count()]);
     }
 
     public function participantCreate(Request $request, SmartEvent $event)

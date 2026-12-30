@@ -97,6 +97,19 @@ class SmartEventFoundationTest extends TestCase
         $this->assertSame('TU-002-R1', $card->fresh()->card_number);
     }
 
+    public function test_participant_list_filters_by_category_and_sorts_by_number(): void
+    {
+        $admin = User::create(['name' => 'Sort Admin', 'email' => 'sort@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Sort Event', 'slug' => 'sort-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $vip = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'VIP']);
+        foreach ([['VIP-002', 'Andi', $vip->id], ['VIP-001', 'Zaki', $vip->id], ['SE-001', 'Tanpa', null]] as [$number, $name, $category]) {
+            SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => $number, 'full_name' => $name, 'category_id' => $category]);
+        }
+
+        $this->actingAs($admin)->get(route('smart-event.participants.index', [$event, 'category_id' => $vip->id]))->assertOk()->assertSeeInOrder(['VIP-001', 'VIP-002'])->assertDontSee('SE-001')->assertSee('Tanpa kategori');
+        $this->get(route('smart-event.participants.index', [$event, 'category_id' => 'none']))->assertOk()->assertSee('SE-001')->assertDontSee('Zaki');
+    }
+
     public function test_non_member_cannot_open_event_detail(): void
     {
         $admin = User::create(['name' => 'Owner', 'email' => 'owner@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
