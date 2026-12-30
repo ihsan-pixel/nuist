@@ -37,6 +37,8 @@
 <div class="row se-page">
     <div class="col-12">
         <div class="card se-shell">
+            <div class="se-tabs-bar">
+            <button type="button" class="se-tabs-arrow" data-dir="-1" aria-label="Geser menu ke kiri" hidden><i class="bx bx-chevron-left" aria-hidden="true"></i></button>
             <nav class="se-tabs" aria-label="Navigasi Smart Event">
                 <a href="{{ route('smart-event.dashboard') }}" class="{{ request()->routeIs('smart-event.dashboard') ? 'active' : '' }}"><i class="bx bx-home-circle" aria-hidden="true"></i>Dashboard</a>
                 <a href="{{ route('smart-event.events.index') }}" class="{{ request()->routeIs('smart-event.events.index', 'smart-event.events.create') ? 'active' : '' }}"><i class="bx bx-calendar-event" aria-hidden="true"></i>Semua event</a>
@@ -46,6 +48,8 @@
                     <a href="{{ route('smart-event.'.$route, $current) }}" class="{{ $active ? 'active' : '' }}" @if($active) aria-current="page" @endif><i class="bx {{ $icon }}" aria-hidden="true"></i>{{ $text }}</a>
                 @endforeach
             </nav>
+            <button type="button" class="se-tabs-arrow" data-dir="1" aria-label="Geser menu ke kanan" hidden><i class="bx bx-chevron-right" aria-hidden="true"></i></button>
+            </div>
             <div class="card-body se-content">
                 @if(session('success'))<div class="alert alert-success mt-3" role="status">{{ session('success') }}</div>@endif
                 @if($errors->any())<div class="alert alert-danger mt-3" role="alert">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>@endif
@@ -55,8 +59,22 @@
     </div>
 </div>
 <script>
-    // Di layar sempit tab digeser mendatar: tampilkan tab yang sedang aktif.
-    const tabs = document.querySelector('.se-tabs'), activeTab = tabs.querySelector('a.active');
-    if (activeTab && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = activeTab.offsetLeft - tabs.offsetLeft - 16;
+    // Menu event satu baris yang bisa digeser; tombol panah hanya muncul bila masih ada menu tersembunyi.
+    (function () {
+        const tabs = document.querySelector('.se-tabs'), activeTab = tabs.querySelector('a.active');
+        const [prev, next] = document.querySelectorAll('.se-tabs-arrow');
+        const update = () => {
+            const max = tabs.scrollWidth - tabs.clientWidth;
+            prev.hidden = next.hidden = max <= 1;
+            prev.disabled = tabs.scrollLeft <= 1;
+            next.disabled = tabs.scrollLeft >= max - 1;
+        };
+        [prev, next].forEach((button) => button.addEventListener('click', () => tabs.scrollBy({ left: button.dataset.dir * tabs.clientWidth * 0.7, behavior: 'smooth' })));
+        tabs.addEventListener('scroll', update, { passive: true });
+        new ResizeObserver(update).observe(tabs);
+        update();
+        // Tampilkan tab yang sedang aktif di tengah.
+        if (activeTab) tabs.scrollLeft += activeTab.getBoundingClientRect().left - tabs.getBoundingClientRect().left - (tabs.clientWidth - activeTab.offsetWidth) / 2;
+    })();
 </script>
 @endsection
