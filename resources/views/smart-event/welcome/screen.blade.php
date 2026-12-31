@@ -57,10 +57,13 @@
                 $eventPlace = $event->location_name ?: $event->location_address;
             @endphp
             @if($eventDate || $eventPlace)
-                <ul class="se-info">
-                    @if($eventDate)<li><i class="bx bx-calendar" aria-hidden="true"></i><span>{{ $eventDate }}</span></li>@endif
-                    @if($eventPlace)<li><i class="bx bx-map" aria-hidden="true"></i><span>{{ $eventPlace }}@if($event->location_name && $event->location_address)<small>{{ $event->location_address }}</small>@endif</span></li>@endif
-                </ul>
+                <div class="se-info">
+                    <p class="se-info-row">
+                        @if($eventDate)<span><i class="bx bx-calendar" aria-hidden="true"></i>{{ $eventDate }}</span>@endif
+                        @if($eventPlace)<span><i class="bx bx-map" aria-hidden="true"></i>{{ $eventPlace }}</span>@endif
+                    </p>
+                    @if($event->location_name && $event->location_address)<p class="se-info-address">{{ $event->location_address }}</p>@endif
+                </div>
             @endif
             <hr class="se-rule">
             <p class="se-hint"><i class="bx bx-qr-scan" aria-hidden="true"></i><span id="sc-hint">Silakan tunjukkan Smart ID Card Anda</span></p>
