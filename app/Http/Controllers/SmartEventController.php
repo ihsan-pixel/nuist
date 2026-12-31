@@ -140,7 +140,7 @@ class SmartEventController extends Controller
     {
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS);
         $participant = $this->saveParticipant($request, $event, new SmartEventParticipant);
-        return redirect()->route('smart-event.participants.index', $event)->with('success', 'Peserta berhasil ditambahkan.');
+        return redirect()->route('smart-event.participants.index', $event)->with('success', trim('Peserta berhasil ditambahkan. '.session('number_note')));
     }
 
     public function participantEdit(Request $request, SmartEvent $event, SmartEventParticipant $participant)
@@ -153,7 +153,7 @@ class SmartEventController extends Controller
     {
         $this->ensureParticipant($request, $event, $participant);
         $this->saveParticipant($request, $event, $participant);
-        return redirect()->route('smart-event.participants.index', $event)->with('success', 'Data peserta diperbarui.');
+        return redirect()->route('smart-event.participants.index', $event)->with('success', trim('Data peserta diperbarui. '.session('number_note')));
     }
 
     public function participantRenumber(Request $request, SmartEvent $event, SmartEventParticipantNumberService $numbers)
@@ -581,17 +581,26 @@ class SmartEventController extends Controller
 
     private function saveParticipant(Request $request, SmartEvent $event, SmartEventParticipant $participant): SmartEventParticipant
     {
-        $data = $request->validate(['full_name' => 'required|string|max:255', 'greeting_name' => 'nullable|string|max:255', 'organization' => 'nullable|string|max:255', 'position' => 'nullable|string|max:255', 'category_id' => ['nullable', 'integer', Rule::exists('smart_event_categories', 'id')->where('event_id', $event->id)], 'group_name' => 'nullable|string|max:255', 'is_vip' => 'nullable|boolean', 'is_active' => 'nullable|boolean', 'public_welcome_opt_out' => 'nullable|boolean']);
+        $data = $request->validate(['full_name' => 'required|string|max:255', 'greeting_name' => 'nullable|string|max:255', 'organization' => 'nullable|string|max:255', 'position' => 'nullable|string|max:255', 'category_id' => ['nullable', 'integer', Rule::exists('smart_event_categories', 'id')->where('event_id', $event->id)], 'group_name' => 'nullable|string|max:255', 'is_vip' => 'nullable|boolean', 'is_active' => 'nullable|boolean', 'public_welcome_opt_out' => 'nullable|boolean', 'number_seq' => 'nullable|integer|min:1|max:9999', 'number_mode' => 'nullable|in:move,shift']);
+        $sequence = isset($data['number_seq']) ? (int) $data['number_seq'] : null; $mode = $data['number_mode'] ?? 'move'; unset($data['number_seq'], $data['number_mode']);
         $this->ensure($request, $event, self::PERMISSION_PARTICIPANTS); $data['is_vip'] = $request->boolean('is_vip'); $data['public_welcome_opt_out'] = $request->boolean('public_welcome_opt_out'); $data['is_active'] = $request->boolean('is_active', true); $participant->fill($data); $participant->event_id = $event->id;
-        // Nomor baru saat peserta dibuat atau pindah kategori.
-        DB::transaction(function () use ($event, $participant) {
+        // Nomor baru saat peserta dibuat atau pindah kategori, kecuali panitia mengisi nomor urut sendiri.
+        $moved = 0;
+        DB::transaction(function () use ($event, $participant, $sequence, $mode, &$moved) {
+            if ($sequence !== null) {
+                $category = $participant->category_id ? $event->categories()->find($participant->category_id) : null;
+                $moved = app(SmartEventParticipantNumberService::class)->place($event, $participant, $category, $sequence, $mode);
+                return;
+            }
             $renumber = ! $participant->exists || $participant->isDirty('category_id');
             $numbers = app(SmartEventParticipantNumberService::class);
             if ($renumber) $participant->participant_number = $numbers->next($event, $participant->category_id ? $event->categories()->find($participant->category_id) : null);
             $participant->save();
             if ($renumber) $numbers->syncCards($event, $participant->id, $participant->participant_number);
         });
-        $this->log($event, $participant->wasRecentlyCreated ? 'participant.created' : 'participant.updated', ['participant_id' => $participant->id]); return $participant;
+        $this->log($event, $participant->wasRecentlyCreated ? 'participant.created' : 'participant.updated', ['participant_id' => $participant->id, 'participant_number' => $participant->participant_number, 'others_renumbered' => $moved]);
+        if ($sequence !== null) session()->flash('number_note', "Nomor peserta: {$participant->participant_number}.".($moved ? " {$moved} peserta lain ikut berganti nomor — cetak ulang kartunya bila sudah dicetak." : ''));
+        return $participant;
     }
 
     private function archive(SmartEvent $event): void

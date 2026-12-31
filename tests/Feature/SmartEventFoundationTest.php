@@ -98,6 +98,34 @@ class SmartEventFoundationTest extends TestCase
         $this->assertSame('TU-002-R1', $card->fresh()->card_number);
     }
 
+    public function test_participant_number_can_be_chosen_by_moving_or_shifting(): void
+    {
+        $admin = User::create(['name' => 'Seq Admin', 'email' => 'seq@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);
+        $event = SmartEvent::create(['name' => 'Seq Event', 'slug' => 'seq-event', 'status' => 'published', 'created_by' => $admin->id]);
+        $vip = SmartEventCategory::create(['event_id' => $event->id, 'name' => 'VIP']);
+        [$a, $b, $c, $far] = array_map(fn ($n) => SmartEventParticipant::create(['event_id' => $event->id, 'participant_number' => sprintf('VIP-%03d', $n), 'full_name' => 'P'.$n, 'category_id' => $vip->id]), [1, 2, 3, 7]);
+        $card = $event->cards()->create(['participant_id' => $b->id, 'card_number' => 'VIP-002-R1', 'token_hash' => hash('sha256', 'seq'), 'raw_token' => 'seq']);
+        $numbers = fn () => $event->participants()->orderBy('id')->pluck('participant_number')->all();
+        $save = fn (SmartEventParticipant $p, array $extra) => $this->actingAs($admin)->put(route('smart-event.participants.update', [$event, $p]), ['full_name' => $p->full_name, 'category_id' => $vip->id] + $extra)->assertRedirect()->assertSessionHasNoErrors();
+
+        // Satu kategori: hanya bertukar.
+        $save($c, ['number_seq' => 1, 'number_mode' => 'move']);
+        $this->assertSame(['VIP-003', 'VIP-002', 'VIP-001', 'VIP-007'], $numbers());
+        // Sisipkan di 1: yang menempel maju, yang di seberang celah tetap.
+        $save($far, ['number_seq' => 1, 'number_mode' => 'shift']);
+        $this->assertSame(['VIP-004', 'VIP-003', 'VIP-002', 'VIP-001'], $numbers());
+        $this->assertSame('VIP-003-R1', $card->fresh()->card_number);
+        $this->assertSame('seq', $card->fresh()->raw_token);
+
+        // Peserta baru disisipkan di tengah, lalu peserta baru yang menggusur ke urutan akhir.
+        $this->post(route('smart-event.participants.store', $event), ['full_name' => 'Sisip', 'category_id' => $vip->id, 'number_seq' => 2, 'number_mode' => 'shift'])->assertSessionHasNoErrors();
+        $this->assertSame(['VIP-005', 'VIP-004', 'VIP-003', 'VIP-001', 'VIP-002'], $numbers());
+        $this->post(route('smart-event.participants.store', $event), ['full_name' => 'Gusur', 'category_id' => $vip->id, 'number_seq' => 1, 'number_mode' => 'move'])->assertSessionHasNoErrors();
+        $this->assertSame(['VIP-005', 'VIP-004', 'VIP-003', 'VIP-006', 'VIP-002', 'VIP-001'], $numbers());
+
+        $this->get(route('smart-event.participants.edit', [$event, $a]))->assertOk()->assertSee('name="number_seq"', false);
+    }
+
     public function test_participant_list_filters_by_category_and_sorts_by_number(): void
     {
         $admin = User::create(['name' => 'Sort Admin', 'email' => 'sort@example.test', 'password' => Hash::make('secret'), 'role' => 'super_admin']);

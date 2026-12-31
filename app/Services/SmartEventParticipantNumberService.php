@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\SmartEvent;
 use App\Models\SmartEventCategory;
+use App\Models\SmartEventParticipant;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -73,6 +74,51 @@ class SmartEventParticipantNumberService
 
             return $participants->count();
         });
+    }
+
+    /**
+     * Beri peserta nomor urut pilihan panitia. Bila nomor itu sudah dipakai:
+     * "move" hanya memindahkan pemilik lamanya, "shift" memajukan 1 nomor itu dan yang menempel setelahnya.
+     * Panggil di dalam transaksi. Mengembalikan jumlah peserta lain yang nomornya berubah.
+     */
+    public function place(SmartEvent $event, SmartEventParticipant $participant, ?SmartEventCategory $category, int $sequence, string $mode): int
+    {
+        SmartEvent::whereKey($event->id)->lockForUpdate()->first();
+        $prefix = $this->prefix($category);
+        $previous = (string) $participant->getOriginal('participant_number');
+
+        // Nomor sementara dulu: peserta baru belum punya nomor, dan nomor yang bertukar tidak boleh bentrok.
+        $participant->participant_number = 'TMP-'.Str::random(20);
+        $participant->save();
+        $holder = fn (int $at) => $event->participants()->where('participant_number', $this->format($prefix, $at))->whereKeyNot($participant->id)->first();
+
+        $changes = [];
+        if ($mode === 'shift') {
+            // Berhenti di nomor kosong pertama, sehingga nomor di seberangnya tidak ikut berubah.
+            for ($at = $sequence; $other = $holder($at); $at++) {
+                $changes[$other->id] = [$other, $this->format($prefix, $at + 1)];
+            }
+        } elseif ($other = $holder($sequence)) {
+            // Tukar dengan nomor lama bila satu kategori, selain itu pemilik lama ke urutan paling akhir.
+            $swap = preg_match('/^'.preg_quote($prefix, '/').'-\d+$/', $previous) && $previous !== $this->format($prefix, $sequence);
+            $changes[$other->id] = [$other, $swap ? $previous : $this->next($event, $category)];
+        }
+        $moved = count($changes);
+        $changes[$participant->id] = [$participant, $this->format($prefix, $sequence)];
+
+        foreach ($changes as $id => [$person]) {
+            if ($id !== $participant->id) $person->update(['participant_number' => 'TMP-'.$id]);
+        }
+        foreach ($event->cards()->whereIn('participant_id', array_keys($changes))->get() as $card) {
+            $suffix = preg_match('/-R\d+$/', $card->card_number, $match) ? $match[0] : '';
+            $card->update(['card_number' => 'TMP-'.$card->id.$suffix]);
+        }
+        foreach ($changes as $id => [$person, $number]) {
+            $person->update(['participant_number' => $number]);
+            $this->syncCards($event, $id, $number);
+        }
+
+        return $moved;
     }
 
     private function format(string $prefix, int $sequence): string
