@@ -2,7 +2,7 @@
 @section('smart-event-content')
 <link rel="stylesheet" href="{{ asset('css/smart-event-screen.css') }}?v={{ @filemtime(public_path('css/smart-event-screen.css')) }}">
 <div class="se-screen" id="sc-welcome" data-state="idle">
-    @php($logos = array_values(data_get($event->settings, 'screen_logos', [])))
+    @php $logos = array_values(data_get($event->settings, 'screen_logos', [])); @endphp
     <div class="se-bg" aria-hidden="true">
         @if($event->background_path)<div class="se-photo" style="background-image:url('/storage/{{ $event->background_path }}')"></div>@endif
         <div class="se-pattern"></div>
@@ -45,6 +45,23 @@
             <p class="se-welcome">Selamat Datang</p>
             <h1>{{ $event->name }}</h1>
             @if($event->tagline)<p class="se-tagline">{{ $event->tagline }}</p>@endif
+            @php
+                $from = $event->start_at?->copy()->locale('id');
+                $until = $event->end_at?->copy()->locale('id');
+                $eventDate = match (true) {
+                    ! $from => null,
+                    ! $until || $from->isSameDay($until) => $from->translatedFormat('l, j F Y'),
+                    $from->isSameMonth($until) => $from->day.' – '.$until->translatedFormat('j F Y'),
+                    default => $from->translatedFormat($from->isSameYear($until) ? 'j F' : 'j F Y').' – '.$until->translatedFormat('j F Y'),
+                };
+                $eventPlace = $event->location_name ?: $event->location_address;
+            @endphp
+            @if($eventDate || $eventPlace)
+                <ul class="se-info">
+                    @if($eventDate)<li><i class="bx bx-calendar" aria-hidden="true"></i><span>{{ $eventDate }}</span></li>@endif
+                    @if($eventPlace)<li><i class="bx bx-map" aria-hidden="true"></i><span>{{ $eventPlace }}@if($event->location_name && $event->location_address)<small>{{ $event->location_address }}</small>@endif</span></li>@endif
+                </ul>
+            @endif
             <hr class="se-rule">
             <p class="se-hint"><i class="bx bx-qr-scan" aria-hidden="true"></i><span id="sc-hint">Silakan tunjukkan Smart ID Card Anda</span></p>
             <p class="se-alert" id="sc-trouble" role="status" hidden></p>
