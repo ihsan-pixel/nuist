@@ -18,6 +18,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use App\Exports\PresensiPerBulanExport;
 use App\Exports\PresensiSemuaExport;
 use App\Services\AttendanceObligationService;
+use App\Services\AttendanceReportSummaryService;
 use App\Services\ApprovedIzinSyncService;
 use App\Services\ExternalTeachingPermissionService;
 use App\Services\MobileAttendanceSettingsService;
@@ -1196,67 +1197,6 @@ class PresensiAdminController extends Controller
             abort(403, 'Unauthorized');
         }
 
-        // Get month for top 10 madrasah
-        $month = $request->input('month', now()->format('Y-m'));
-        $year = (int) substr($month, 0, 4);
-        $monthNum = (int) substr($month, 5, 2);
-        $startOfMonth = Carbon::create($year, $monthNum, 1);
-        $endOfMonth = $startOfMonth->copy()->endOfMonth();
-        $today = Carbon::today();
-        $effectiveEndOfMonth = $startOfMonth->isSameMonth($today) && $startOfMonth->isSameYear($today)
-            ? $today->copy()
-            : $endOfMonth->copy();
-
-        // Calculate top 10 madrasah for the month
-        $madrasahPercentages = [];
-        $allMadrasahs = \App\Models\Madrasah::orderByRaw("CAST(scod AS UNSIGNED) ASC")->get();
-
-        foreach ($allMadrasahs as $madrasah) {
-            $teachers = User::where('madrasah_id', $madrasah->id)
-                ->where('role', 'tenaga_pendidik')
-                ->with('madrasah')
-                ->get();
-
-            $totalTeachers = $teachers->count();
-
-            if ($totalTeachers == 0) {
-                $madrasahPercentages[] = [
-                    'nama' => $madrasah->name,
-                    'persentase' => 0
-                ];
-                continue;
-            }
-
-            $totalHadir = 0;
-            $totalIzin = 0;
-            $totalAlpha = 0;
-            $totalPresensi = 0;
-            $currentDate = $startOfMonth->copy();
-
-            while ($currentDate <= $effectiveEndOfMonth) {
-                if (!Holiday::isHoliday($currentDate->toDateString())) {
-                    $dailySummary = $this->summarizeTeachersForDate($teachers, $currentDate);
-                    if ($dailySummary['obligated'] > 0) {
-                        $totalHadir += $dailySummary['hadir'];
-                        $totalIzin += $dailySummary['izin'];
-                        $totalAlpha += $dailySummary['alpha'];
-                        $totalPresensi += ($dailySummary['hadir'] + $dailySummary['izin'] + $dailySummary['alpha']);
-                    }
-                }
-
-                $currentDate->addDay();
-            }
-
-            $persentase = $totalPresensi > 0 ? (($totalHadir + $totalIzin) / $totalPresensi) * 100 : 0;
-
-            $madrasahPercentages[] = [
-                'nama' => $madrasah->name,
-                'persentase' => $persentase
-            ];
-        }
-
-        $top10Madrasah = collect($madrasahPercentages)->sortByDesc('persentase')->take(10)->values()->all();
-
         // Format input week: YYYY-Www (contoh: 2025-W49)
         $weekInput = trim($request->input('week', now()->format('o-\WW')));
 
@@ -1281,6 +1221,66 @@ class PresensiAdminController extends Controller
             return $this->exportLaporanMingguan($startOfWeek, $endOfWeek);
         }
 
+        // Get month for top 10 madrasah
+        $month = $request->input('month', now()->format('Y-m'));
+        $year = (int) substr($month, 0, 4);
+        $monthNum = (int) substr($month, 5, 2);
+        $startOfMonth = Carbon::create($year, $monthNum, 1);
+        $endOfMonth = $startOfMonth->copy()->endOfMonth();
+        $today = Carbon::today();
+        $effectiveEndOfMonth = $startOfMonth->isSameMonth($today) && $startOfMonth->isSameYear($today)
+            ? $today->copy()
+            : $endOfMonth->copy();
+
+        $summaryService = app(AttendanceReportSummaryService::class);
+        $summaryService->load(
+            $startOfMonth->copy()->min($startOfWeek),
+            $effectiveEndOfMonth->copy()->max($endOfWeek)
+        );
+
+        // Calculate top 10 madrasah for the month
+        $madrasahPercentages = [];
+        $allMadrasahs = \App\Models\Madrasah::orderByRaw("CAST(scod AS UNSIGNED) ASC")->get();
+
+        foreach ($allMadrasahs as $madrasah) {
+            if ($summaryService->teacherCount($madrasah->id) === 0) {
+                $madrasahPercentages[] = [
+                    'nama' => $madrasah->name,
+                    'persentase' => 0
+                ];
+                continue;
+            }
+
+            $totalHadir = 0;
+            $totalIzin = 0;
+            $totalAlpha = 0;
+            $totalPresensi = 0;
+            $currentDate = $startOfMonth->copy();
+
+            while ($currentDate <= $effectiveEndOfMonth) {
+                if (!$summaryService->isHoliday($currentDate)) {
+                    $dailySummary = $summaryService->summarizeSchool($madrasah->id, $currentDate);
+                    if ($dailySummary['obligated'] > 0) {
+                        $totalHadir += $dailySummary['hadir'];
+                        $totalIzin += $dailySummary['izin'];
+                        $totalAlpha += $dailySummary['alpha'];
+                        $totalPresensi += ($dailySummary['hadir'] + $dailySummary['izin'] + $dailySummary['alpha']);
+                    }
+                }
+
+                $currentDate->addDay();
+            }
+
+            $persentase = $totalPresensi > 0 ? (($totalHadir + $totalIzin) / $totalPresensi) * 100 : 0;
+
+            $madrasahPercentages[] = [
+                'nama' => $madrasah->name,
+                'persentase' => $persentase
+            ];
+        }
+
+        $top10Madrasah = collect($madrasahPercentages)->sortByDesc('persentase')->take(10)->values()->all();
+
         $kabupatenOrder = [
             'Kabupaten Bantul',
             'Kabupaten Gunungkidul',
@@ -1289,7 +1289,7 @@ class PresensiAdminController extends Controller
             'Kota Yogyakarta'
         ];
 
-        $laporanData = $this->buildWeeklyLaporanData($startOfWeek, $kabupatenOrder);
+        $laporanData = $this->buildWeeklyLaporanData($startOfWeek, $kabupatenOrder, $summaryService);
         $laporanBulananData = [];
 
         foreach ($kabupatenOrder as $kabupaten) {
@@ -1309,11 +1309,6 @@ class PresensiAdminController extends Controller
             ];
 
             foreach ($madrasahs as $madrasah) {
-                $tenagaPendidik = User::where('role', 'tenaga_pendidik')
-                    ->where('madrasah_id', $madrasah->id)
-                    ->with('madrasah')
-                    ->get();
-
                 $totalHadirBulanan = 0;
                 $totalIzinBulanan = 0;
                 $totalAlphaBulanan = 0;
@@ -1323,11 +1318,11 @@ class PresensiAdminController extends Controller
 
                 while ($currentDate <= $effectiveEndOfMonth) {
                     $isBaseWorkingDay = !$currentDate->isSunday()
-                        && !Holiday::isHoliday($currentDate->toDateString())
+                        && !$summaryService->isHoliday($currentDate)
                         && !((string) $madrasah->hari_kbm === '5' && $currentDate->isSaturday());
 
                     if ($isBaseWorkingDay) {
-                        $dailySummary = $this->summarizeTeachersForDate($tenagaPendidik, $currentDate);
+                        $dailySummary = $summaryService->summarizeSchool($madrasah->id, $currentDate);
                         $totalTidakBertugasBulanan += $dailySummary['not_required'];
 
                         if ($dailySummary['obligated'] > 0) {
@@ -1350,7 +1345,7 @@ class PresensiAdminController extends Controller
                     'scod' => $madrasah->scod,
                     'nama' => $madrasah->name,
                     'hari_kbm' => $madrasah->hari_kbm,
-                    'total_tenaga_pendidik' => $tenagaPendidik->count(),
+                    'total_tenaga_pendidik' => $summaryService->teacherCount($madrasah->id),
                     'total_hadir' => $totalHadirBulanan,
                     'total_izin' => $totalIzinBulanan,
                     'total_alpha' => $totalAlphaBulanan,
@@ -1395,7 +1390,9 @@ class PresensiAdminController extends Controller
             'Kota Yogyakarta'
         ];
 
-        $laporanData = $this->buildWeeklyLaporanData($startOfWeek, $kabupatenOrder);
+        $summaryService = app(AttendanceReportSummaryService::class);
+        $summaryService->load($startOfWeek, $endOfWeek);
+        $laporanData = $this->buildWeeklyLaporanData($startOfWeek, $kabupatenOrder, $summaryService);
         $data = [];
         $days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
         $headers = ['SCOD', 'Nama Sekolah / Madrasah', 'Hari KBM', 'Total Tenaga Pendidik'];
@@ -1455,7 +1452,7 @@ class PresensiAdminController extends Controller
         }, $filename);
     }
 
-    private function buildWeeklyLaporanData(Carbon $startOfWeek, array $kabupatenOrder): array
+    private function buildWeeklyLaporanData(Carbon $startOfWeek, array $kabupatenOrder, AttendanceReportSummaryService $summaryService): array
     {
         $laporanData = [];
 
@@ -1475,11 +1472,6 @@ class PresensiAdminController extends Controller
             ];
 
             foreach ($madrasahs as $madrasah) {
-                $tenagaPendidik = User::where('role', 'tenaga_pendidik')
-                    ->where('madrasah_id', $madrasah->id)
-                    ->with('madrasah')
-                    ->get();
-
                 $presensiMingguan = [];
                 $totalHadir = 0;
                 $totalIzin = 0;
@@ -1488,12 +1480,12 @@ class PresensiAdminController extends Controller
                 $daysToCount = $madrasah->hari_kbm == 5 ? 5 : 6;
 
                 for ($i = 0; $i < $daysToCount; $i++) {
-                    $isHoliday = Holiday::isHoliday($currentDate->toDateString());
+                    $isHoliday = $summaryService->isHoliday($currentDate);
 
                     if ($isHoliday) {
                         $presensiMingguan[] = ['hadir' => '-', 'izin' => '-', 'alpha' => '-', 'tidak_wajib' => '-'];
                     } else {
-                        $dailySummary = $this->summarizeTeachersForDate($tenagaPendidik, $currentDate);
+                        $dailySummary = $summaryService->summarizeSchool($madrasah->id, $currentDate);
                         $presensiMingguan[] = [
                             'hadir' => $dailySummary['hadir'],
                             'izin' => $dailySummary['izin'],
@@ -1524,7 +1516,7 @@ class PresensiAdminController extends Controller
                     'scod' => $madrasah->scod,
                     'nama' => $madrasah->name,
                     'hari_kbm' => $madrasah->hari_kbm,
-                    'total_tenaga_pendidik' => $tenagaPendidik->count(),
+                    'total_tenaga_pendidik' => $summaryService->teacherCount($madrasah->id),
                     'presensi' => $presensiMingguan,
                     'persentase_kehadiran' => $persentase
                 ];
@@ -1791,43 +1783,6 @@ class PresensiAdminController extends Controller
         $summary['sekolah_presensi'] = $schoolsWithPresence->filter()->unique()->count();
 
         return $summary;
-    }
-
-    private function summarizeTeachersForDate($teachers, Carbon $date): array
-    {
-        $hadir = 0;
-        $izin = 0;
-        $alpha = 0;
-        $obligated = 0;
-        $notRequired = 0;
-
-        foreach ($teachers as $teacher) {
-            if (!$this->attendanceObligationService->hasAttendanceObligation($teacher, $date)) {
-                $notRequired++;
-                continue;
-            }
-
-            $obligated++;
-            $presensi = Presensi::where('user_id', $teacher->id)
-                ->whereDate('tanggal', $date)
-                ->first();
-
-            if ($presensi && in_array($presensi->status, ['hadir', 'terlambat'], true)) {
-                $hadir++;
-            } elseif ($this->isTeacherIzinForDate($teacher, $date, $presensi)) {
-                $izin++;
-            } else {
-                $alpha++;
-            }
-        }
-
-        return [
-            'hadir' => $hadir,
-            'izin' => $izin,
-            'alpha' => $alpha,
-            'obligated' => $obligated,
-            'not_required' => $notRequired,
-        ];
     }
 
     private function getThreeMonthAbsenceData(Carbon $selectedDate, $user): array
