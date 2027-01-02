@@ -99,7 +99,7 @@ class PresensiMonthlyExport implements FromCollection, WithHeadings
             // Skip weekends (0 = Sunday, 6 = Saturday)
             if ($currentDate->dayOfWeek !== 0 && $currentDate->dayOfWeek !== 6) {
                 // Check if it's a holiday
-                $isHoliday = \App\Models\Holiday::whereDate('tanggal', $currentDate)->exists();
+                $isHoliday = \App\Models\Holiday::isHoliday($currentDate->toDateString());
                 if (!$isHoliday) {
                     $workingDays[] = $currentDate->toDateString();
                 }

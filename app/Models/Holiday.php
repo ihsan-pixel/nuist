@@ -24,6 +24,21 @@ class Holiday extends Model
         'is_active' => 'boolean',
     ];
 
+    public static function typeOptions(): array
+    {
+        return [
+            'national' => 'Libur Nasional',
+            'joint_leave' => 'Cuti Bersama',
+            'regional' => 'Libur Daerah',
+            'foundation' => 'Libur Yayasan',
+        ];
+    }
+
+    public function getTypeLabelAttribute(): string
+    {
+        return static::typeOptions()[$this->type] ?? (string) $this->type;
+    }
+
     /**
      * Check if a given date is a holiday
      */

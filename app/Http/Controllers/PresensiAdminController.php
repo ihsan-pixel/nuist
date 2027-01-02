@@ -1234,7 +1234,7 @@ class PresensiAdminController extends Controller
             $currentDate = $startOfMonth->copy();
 
             while ($currentDate <= $effectiveEndOfMonth) {
-                if (!Holiday::where('date', $currentDate->toDateString())->exists()) {
+                if (!Holiday::isHoliday($currentDate->toDateString())) {
                     $dailySummary = $this->summarizeTeachersForDate($teachers, $currentDate);
                     if ($dailySummary['obligated'] > 0) {
                         $totalHadir += $dailySummary['hadir'];
@@ -1323,7 +1323,7 @@ class PresensiAdminController extends Controller
 
                 while ($currentDate <= $effectiveEndOfMonth) {
                     $isBaseWorkingDay = !$currentDate->isSunday()
-                        && !Holiday::where('date', $currentDate->toDateString())->exists()
+                        && !Holiday::isHoliday($currentDate->toDateString())
                         && !((string) $madrasah->hari_kbm === '5' && $currentDate->isSaturday());
 
                     if ($isBaseWorkingDay) {
@@ -1488,7 +1488,7 @@ class PresensiAdminController extends Controller
                 $daysToCount = $madrasah->hari_kbm == 5 ? 5 : 6;
 
                 for ($i = 0; $i < $daysToCount; $i++) {
-                    $isHoliday = Holiday::where('date', $currentDate->toDateString())->exists();
+                    $isHoliday = Holiday::isHoliday($currentDate->toDateString());
 
                     if ($isHoliday) {
                         $presensiMingguan[] = ['hadir' => '-', 'izin' => '-', 'alpha' => '-', 'tidak_wajib' => '-'];

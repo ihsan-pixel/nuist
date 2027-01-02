@@ -56,12 +56,13 @@
     </ul>
 </li>
 <li>
-    <a href="#superAdminAcademic" data-bs-toggle="collapse" class="has-arrow" aria-expanded="{{ request()->routeIs('academic-calendar-events.*', 'picket-schedule-periods.*') ? 'true' : 'false' }}">
+    <a href="#superAdminAcademic" data-bs-toggle="collapse" class="has-arrow" aria-expanded="{{ request()->routeIs('academic-calendar-events.*', 'picket-schedule-periods.*', 'holidays.*') ? 'true' : 'false' }}">
         <i class="bx bx-calendar-check"></i><span>Kalender Akademik</span>
     </a>
-    <ul class="sub-menu collapse {{ request()->routeIs('academic-calendar-events.*', 'picket-schedule-periods.*') ? 'show' : '' }}" id="superAdminAcademic">
+    <ul class="sub-menu collapse {{ request()->routeIs('academic-calendar-events.*', 'picket-schedule-periods.*', 'holidays.*') ? 'show' : '' }}" id="superAdminAcademic">
         <li><a href="{{ route('academic-calendar-events.index') }}">Event Akademik</a></li>
         <li><a href="{{ route('picket-schedule-periods.index') }}">Jadwal Piket</a></li>
+        <li><a href="{{ route('holidays.index') }}">Hari Libur</a></li>
     </ul>
 </li>
 <li>
