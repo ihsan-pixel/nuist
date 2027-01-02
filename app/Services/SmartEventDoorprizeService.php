@@ -58,7 +58,8 @@ class SmartEventDoorprizeService
     {
         return [
             'id' => $participant->id,
-            'code' => (string) $participant->participant_number,
+            // Selalu dua digit di layar undian, termasuk nomor lama yang belum disusun ulang (VIP-005 → VIP-05).
+            'code' => preg_replace('/-0+(?=\d{2,}$)/', '-', (string) $participant->participant_number),
             'name' => $participant->full_name,
             'org' => (string) $participant->organization,
             'catId' => (int) $participant->category_id,
