@@ -16,7 +16,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const rand = n => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify({off, registeredOnly, logos, model, sound: soundOn})); } catch {} };
-// "PES-001" → awalan PES dan angka 001
+// "PES-01" → awalan PES dan angka 01
 const split = code => { const m = /^(.*?)-?(\d+)$/.exec(code); return m ? {prefix: m[1], num: m[2]} : {prefix: code, num: ''}; };
 function apply(state) {
   prizes = state.prizes; winners = state.winners;
@@ -46,9 +46,9 @@ function ask(text, onlyOk = false) {
 }
 const warn = error => ask(error.message, true);
 
-// Jumlah kotak angka mengikuti nomor peserta terpanjang (umumnya 3).
+// Dua kotak angka; bertambah hanya bila ada nomor peserta 100 ke atas.
 function buildDigits() {
-  const count = Math.max(1, ...people.map(p => p.num.length)) > 1 ? Math.max(...people.map(p => p.num.length)) : 3;
+  const count = Math.max(2, ...people.map(p => p.num.length));
   document.querySelectorAll('.dig').forEach(e => e.remove());
   for (let i = 0; i < count; i++) $('code').insertAdjacentHTML('beforeend', '<div class="box dig">0</div>');
   digits = [...document.querySelectorAll('.dig')];

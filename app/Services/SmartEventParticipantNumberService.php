@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Nomor peserta mengikuti singkatan kategori: VIP-001, PAN-001 (Panitia), TU-001 (Tamu Undangan).
+ * Nomor peserta mengikuti singkatan kategori: VIP-01, PAN-01 (Panitia), TU-01 (Tamu Undangan).
+ * Dua digit; urutan ke-100 dan seterusnya memakai tiga digit.
  * Satu kata diambil tiga huruf pertama, beberapa kata diambil huruf depannya. Tanpa kategori: SE.
  */
 class SmartEventParticipantNumberService
@@ -47,12 +48,17 @@ class SmartEventParticipantNumberService
         }
     }
 
-    /** Susun ulang semua nomor, berurutan sesuai waktu peserta dimasukkan (urutan file import). */
+    /**
+     * Susun ulang semua nomor. Urutan yang sudah ada di kategorinya dipertahankan; yang nomornya
+     * belum sesuai kategori menyusul menurut waktu dimasukkan (urutan file import).
+     */
     public function renumber(SmartEvent $event): int
     {
         return DB::transaction(function () use ($event) {
             SmartEvent::whereKey($event->id)->lockForUpdate()->first();
-            $participants = $event->participants()->with('category')->orderBy('id')->get();
+            $participants = $event->participants()->with('category')->orderBy('id')->get()
+                ->sortBy(fn ($participant) => $this->sequence($this->prefix($participant->category), $participant->participant_number) ?? PHP_INT_MAX)
+                ->values();
 
             // Nomor sementara dulu supaya tidak melanggar unique saat nomor saling bertukar.
             foreach ($participants as $participant) {
@@ -90,7 +96,10 @@ class SmartEventParticipantNumberService
         // Nomor sementara dulu: peserta baru belum punya nomor, dan nomor yang bertukar tidak boleh bentrok.
         $participant->participant_number = 'TMP-'.Str::random(20);
         $participant->save();
-        $holder = fn (int $at) => $event->participants()->where('participant_number', $this->format($prefix, $at))->whereKeyNot($participant->id)->first();
+        // Dicocokkan menurut angkanya, sehingga nomor lama VIP-005 tetap dianggap memakai urutan 5.
+        $holders = $event->participants()->where('participant_number', 'like', $prefix.'-%')->whereKeyNot($participant->id)->get()
+            ->keyBy(fn ($other) => $this->sequence($prefix, $other->participant_number) ?? 'lain-'.$other->id);
+        $holder = fn (int $at) => $holders->get($at);
 
         $changes = [];
         if ($mode === 'shift') {
@@ -100,8 +109,9 @@ class SmartEventParticipantNumberService
             }
         } elseif ($other = $holder($sequence)) {
             // Tukar dengan nomor lama bila satu kategori, selain itu pemilik lama ke urutan paling akhir.
-            $swap = preg_match('/^'.preg_quote($prefix, '/').'-\d+$/', $previous) && $previous !== $this->format($prefix, $sequence);
-            $changes[$other->id] = [$other, $swap ? $previous : $this->next($event, $category)];
+            $from = $this->sequence($prefix, $previous);
+            $swap = $from !== null && $from !== $sequence;
+            $changes[$other->id] = [$other, $swap ? $this->format($prefix, $from) : $this->next($event, $category)];
         }
         $moved = count($changes);
         $changes[$participant->id] = [$participant, $this->format($prefix, $sequence)];
@@ -121,8 +131,13 @@ class SmartEventParticipantNumberService
         return $moved;
     }
 
+    private function sequence(string $prefix, ?string $number): ?int
+    {
+        return preg_match('/^'.preg_quote($prefix, '/').'-(\d+)$/', (string) $number, $match) ? (int) $match[1] : null;
+    }
+
     private function format(string $prefix, int $sequence): string
     {
-        return $prefix.'-'.str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
+        return $prefix.'-'.str_pad((string) $sequence, 2, '0', STR_PAD_LEFT);
     }
 }
