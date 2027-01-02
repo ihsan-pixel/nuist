@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminYayasan\PendataanGtkController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DevelopmentHistoryController;
 use App\Http\Controllers\DpsController;
+use App\Http\Controllers\HolidayController;
 use App\Http\Controllers\MadrasahController;
 use App\Http\Controllers\Mobile\Izin\IzinController;
 use App\Http\Controllers\Mobile\Siswa\SiswaController;
@@ -672,6 +673,11 @@ Route::domain('admin.nuist.id')->group(function () {
             Route::get('picket-schedule-periods/{picket_schedule_period}/edit', [PicketScheduleController::class, 'edit']);
             Route::put('picket-schedule-periods/{picket_schedule_period}', [PicketScheduleController::class, 'update']);
             Route::delete('picket-schedule-periods/{picket_schedule_period}', [PicketScheduleController::class, 'destroy']);
+
+            Route::get('holidays', [HolidayController::class, 'index']);
+            Route::post('holidays', [HolidayController::class, 'store']);
+            Route::put('holidays/{holiday}', [HolidayController::class, 'update']);
+            Route::delete('holidays/{holiday}', [HolidayController::class, 'destroy']);
 
             Route::prefix('masterdata')->group(function () {
                 Route::get('/admin', [AdminController::class, 'index']);
@@ -1469,6 +1475,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/teaching-attendances', [App\Http\Controllers\TeachingAttendanceController::class, 'index'])->name('teaching-attendances.index');
         Route::post('/teaching-attendances', [App\Http\Controllers\TeachingAttendanceController::class, 'store'])->name('teaching-attendances.store');
         Route::post('/teaching-attendances/check-location', [App\Http\Controllers\TeachingAttendanceController::class, 'checkLocation'])->name('teaching-attendances.check-location');
+    });
+
+    // Hari Libur (tabel holidays) - Super Admin Only
+    Route::middleware(['role:super_admin'])->group(function () {
+        Route::resource('holidays', HolidayController::class)->only(['index', 'store', 'update', 'destroy']);
     });
 
     // Fake Location Detection Routes - Super Admin Only

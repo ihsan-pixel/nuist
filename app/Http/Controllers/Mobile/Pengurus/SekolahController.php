@@ -368,7 +368,7 @@ class SekolahController extends \App\Http\Controllers\Controller
         $currentDate = $startOfMonth->copy();
 
         while ($currentDate <= $endOfMonth) {
-            $isHoliday = Holiday::where('date', $currentDate->toDateString())->exists();
+            $isHoliday = Holiday::isHoliday($currentDate->toDateString());
 
             $dayName = $currentDate->locale('id')->isoFormat('dddd');
             $teachersWithObligation = $tenagaPendidik->filter(
@@ -547,7 +547,7 @@ class SekolahController extends \App\Http\Controllers\Controller
             $dayOfWeek = $currentDate->dayOfWeek;
             $dateStr = $currentDate->toDateString();
             $dayName = $currentDate->locale('id')->isoFormat('dddd');
-            $isHoliday = Holiday::where('date', $dateStr)->exists();
+            $isHoliday = Holiday::isHoliday($dateStr);
 
             // Check if it's a working day
             $isWorkingDay = false;
@@ -711,7 +711,7 @@ class SekolahController extends \App\Http\Controllers\Controller
                     } elseif ($hariKbm == 6) {
                         $isWorkingDay = ($dayOfWeek >= 1 && $dayOfWeek <= 6);
                     }
-                    if ($isWorkingDay && !Holiday::where('date', $tempDate->toDateString())->exists()) {
+                    if ($isWorkingDay && !Holiday::isHoliday($tempDate->toDateString())) {
                         $workingDays++;
                     }
                     $tempDate->addDay();
@@ -772,7 +772,7 @@ class SekolahController extends \App\Http\Controllers\Controller
                 while ($tempDate <= $todayDate) {
                     $dayOfWeek = $tempDate->dayOfWeek;
                     $isWorkingDay = ($hariKbm == 5 && $dayOfWeek >= 1 && $dayOfWeek <= 5) || ($hariKbm == 6 && $dayOfWeek >= 1 && $dayOfWeek <= 6);
-                    if ($isWorkingDay && !Holiday::where('date', $tempDate->toDateString())->exists()) {
+                    if ($isWorkingDay && !Holiday::isHoliday($tempDate->toDateString())) {
                         $workingDays++;
                     }
                     $tempDate->addDay();
@@ -914,7 +914,7 @@ class SekolahController extends \App\Http\Controllers\Controller
                 while ($tempDate <= $todayDate) {
                     $dayOfWeek = $tempDate->dayOfWeek;
                     $isWorkingDay = ($hariKbm == 5 && $dayOfWeek >= 1 && $dayOfWeek <= 5) || ($hariKbm == 6 && $dayOfWeek >= 1 && $dayOfWeek <= 6);
-                    if ($isWorkingDay && !Holiday::where('date', $tempDate->toDateString())->exists()) $workingDays++;
+                    if ($isWorkingDay && !Holiday::isHoliday($tempDate->toDateString())) $workingDays++;
                     $tempDate->addDay();
                 }
                 $expected = $tp->count() * $workingDays;
@@ -933,7 +933,7 @@ class SekolahController extends \App\Http\Controllers\Controller
                 while ($tempDate <= $todayDate) {
                     $dayOfWeek = $tempDate->dayOfWeek;
                     $isWorkingDay = ($hariKbm == 5 && $dayOfWeek >= 1 && $dayOfWeek <= 5) || ($hariKbm == 6 && $dayOfWeek >= 1 && $dayOfWeek <= 6);
-                    if ($isWorkingDay && !Holiday::where('date', $tempDate->toDateString())->exists()) $workingDays++;
+                    if ($isWorkingDay && !Holiday::isHoliday($tempDate->toDateString())) $workingDays++;
                     $tempDate->addDay();
                 }
                 $totalAttendance = TeachingAttendance::whereHas('teachingSchedule', function($q) use ($m) {
